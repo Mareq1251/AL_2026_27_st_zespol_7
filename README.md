@@ -1,33 +1,33 @@
 # AL_2026_27_st_zespol_7 — UniBook
 
-System rezerwacji sal i sprzętu na uczelni. W aplikacji webowej działają logowanie, katalog zasobów, formularz rezerwacji i lista własnych zgłoszeń. Rezerwacje są zapisywane w PostgreSQL, gdzie ograniczenie bazodanowe blokuje nakładające się terminy tego samego zasobu.
-
-Stan realizacji na 22 listopada 2026 roku.
+System rezerwacji sal i sprzętu na uczelni. W aplikacji webowej działają rejestracja i logowanie, obsługa ról użytkowników, katalog zasobów z filtrami i sprawdzaniem dostępności, formularz rezerwacji, edycja i anulowanie własnych zgłoszeń, historia operacji oraz panel decyzji administratora. Rezerwacje są zapisywane w PostgreSQL, gdzie ograniczenie bazodanowe blokuje nakładające się terminy tego samego zasobu, a warstwa serwisowa obsługuje współbieżne zapisy oraz ponowienia transakcji przy zakleszczeniu `40P01`.
 
 ## Zrealizowane funkcje
 
 - Uruchamianie Django i PostgreSQL przez Docker Compose.
-- Migracje kont, sesji, zasobów i rezerwacji.
-- Dodawanie i edycja zasobów w panelu administratora.
-- Logowanie zwykłego użytkownika i dostęp do aktywnych zasobów.
-- Rezerwacja wybranego zasobu z początkiem, końcem i celem wykorzystania.
-- Przypisanie zalogowanego użytkownika oraz statusu Oczekująca przy zapisie.
-- Lista własnych rezerwacji.
-- Walidacja kolejności dat, początku nowej rezerwacji i aktywności zasobu.
-- Sprawdzanie kolizji w formularzu oraz ochrona w PostgreSQL przez ExclusionConstraint.
-- Dopuszczenie sąsiadujących terminów i równoczesnych rezerwacji różnych zasobów.
-
-Przygotowano również konspekt, diagram przypadków użycia, diagram komponentów i model logiczny bazy.
+- Migracje kont, ról (`auth_group`), sesji, zasobów, rezerwacji, pól decyzji oraz historii operacji.
+- Publiczna rejestracja zwykłego konta (`/accounts/rejestracja/`) z walidacją danych i automatycznym przypisaniem domyślnej roli `Student` (bez możliwości samodzielnego nadania roli uprzywilejowanej).
+- Logowanie (`/accounts/login/`) oraz wylogowanie metodą `POST` z ochroną CSRF (`/accounts/logout/`).
+- Mechanizm czterech ról biznesowych (`student`, `pracownik`, `administrator`, `obsluga`) oparty na wbudowanych grupach Django oraz blokowanie kont przez `is_active`.
+- Wspólny szablon bazowy, responsywny układ, obsługa klawiatury, czytelne odznaki statusów i prezentacja godzin w strefie `Europe/Warsaw`.
+- Katalog zasobów (`/zasoby/`) z filtrowaniem po typie (`Sala` / `Sprzęt`), lokalizacji i parametrach opisu, podglądem szczegółów zasobu (`/zasoby/<id>/`) oraz orientacyjnym sprawdzaniem wolnego przedziału czasu.
+- Rezerwacja wybranego zasobu z początkiem, końcem i celem wykorzystania oraz automatycznym zapisem zdarzenia w historii.
+- Edycja (`/rezerwacje/<id>/edytuj/`) i anulowanie (`/rezerwacje/<id>/anuluj/`) własnych przyszłych rezerwacji przed rozpoczęciem i przed fizycznym wydaniem sprzętu.
+- Automatyczne skierowanie zatwierdzonej rezerwacji ponownie do akceptacji po zmianie jej terminu lub zasobu oraz zachowanie pierwotnych danych przy nieudanej edycji.
+- Panel decyzji administratora (`/decyzje/` oraz `/decyzje/<id>/`): zatwierdzanie oraz odrzucanie z wymaganym uzasadnieniem, serwerowym zapisem osoby i czasu decyzji oraz ochroną przed duplikacją przy powtórnym wysłaniu.
+- Lista własnych rezerwacji (`/moje-rezerwacje/`) oraz podgląd szczegółów i historii operacji (`/rezerwacje/<id>/`) z kontrolą własności po stronie backendu.
+- Sprawdzanie kolizji w formularzu, ochrona w PostgreSQL przez `ExclusionConstraint` (`rezerwacja_bez_kolizji`) oraz ograniczone ponawianie całej transakcji przy przejściowym zakleszczeniu `SQLSTATE 40P01`.
+- Automatyczne testy funkcjonalne, bezpieczeństwa (własność danych, role, CSRF, zakaz zmian przez `GET`) oraz testy współbieżności na PostgreSQL.
 
 ## Technologie
 
 - Python 3.12 i Django 5.2.
-- PostgreSQL 16 i sterownik psycopg.
-- Szablony Django i HTML.
+- PostgreSQL 16 i sterownik `psycopg`.
+- Szablony Django, semantyczny HTML5 i czysty CSS.
 - Docker Compose.
-- PostgreSQL btree_gist do ograniczenia rezerwacji.
+- Rozszerzenie PostgreSQL `btree_gist` do ograniczenia wykluczającego rezerwacji.
 
-Obecna wersja webowa korzysta z widoków, formularzy i sesji Django. Wspólne REST API dla klienta desktopowego oraz OpenAPI przewidziano w dalszym etapie.
+Wspólna logika biznesowa rezerwacji, ról i historii została wydzielona do modułów `katalog/services.py`, `katalog/roles.py` oraz `katalog/historia.py`, aby mogła być bezpośrednio wykorzystywana również przez moduł REST API oraz obsługę wypożyczeń.
 
 ## Uruchomienie lokalne
 
@@ -35,7 +35,7 @@ Wymagany jest działający Docker Desktop lub Docker Engine z Docker Compose. Po
 
 ### Konfiguracja
 
-Obok compose.yaml należy utworzyć plik .env z własnymi wartościami.
+Obok `compose.yaml` należy utworzyć plik `.env` z własnymi lokalnymi wartościami.
 
 ```dotenv
 POSTGRES_DB=unibook
@@ -51,7 +51,7 @@ docker compose build web
 docker compose run --rm --no-deps web python -c "import secrets; print(secrets.token_hex(32))"
 ```
 
-Wygenerowany klucz należy wpisać do .env. Plik .env jest ignorowany przez Git.
+Wygenerowany klucz należy wpisać do `.env`. Plik `.env` jest ignorowany przez Git.
 
 ### Start i migracje
 
@@ -60,55 +60,80 @@ docker compose up -d --build
 docker compose exec db pg_isready -U unibook -d unibook
 ```
 
-Po komunikacie accepting connections należy wykonać migracje.
+Po komunikacie `accepting connections` należy wykonać migracje oraz sprawdzić konfigurację aplikacji.
 
 ```powershell
 docker compose exec web python manage.py migrate
+docker compose exec web python manage.py check
 docker compose exec web python manage.py createsuperuser
 ```
 
-Migracja katalog.0002_alter_zasob_options_rezerwacja włącza btree_gist przed utworzeniem rezerwacji i ograniczenia kolizji. Użytkownik bazy musi mieć uprawnienia do utworzenia tego rozszerzenia. Lokalna konfiguracja obrazu PostgreSQL wykorzystuje użytkownika inicjalizującego bazę.
+Migracja `0002` włącza rozszerzenie `btree_gist` i tworzy ograniczenie `rezerwacja_bez_kolizji`, natomiast migracja `0003` dodaje pola decyzji administratora, tabelę `ZdarzenieHistorii` oraz cztery standardowe grupy ról (`student`, `pracownik`, `administrator`, `obsluga`).
 
-### Dane demonstracyjne
+### Przygotowanie ról i danych demonstracyjnych
 
-Pod adresem http://localhost:8000/admin/ należy dodać aktywne zasoby i utworzyć zwykłe konto student_demo z lokalnym hasłem.
+Zwykłe konto studenta można zarejestrować bezpośrednio w przeglądarce pod adresem `http://localhost:8000/accounts/rejestracja/`. Zasoby oraz przypisanie ról (`administrator`, `pracownik`, `obsluga`, `student`) można skonfigurować pod adresem `http://localhost:8000/admin/` lub w powłoce Django.
+
+Uruchomienie powłoki Django w PowerShellu:
+
+```powershell
+docker compose exec web python manage.py shell
+```
+
+Kod wykonywany wewnątrz powłoki Pythona (przykładowe zasoby oraz przypisanie roli administratora):
+
+```python
+from django.contrib.auth import get_user_model
+from katalog.models import Zasob
+from katalog.roles import Rola, zapewnij_grupy_rol
+
+Zasob.objects.get_or_create(
+    nazwa="Sala 101",
+    defaults={"typ": Zasob.Typ.SALA, "lokalizacja": "Budynek A", "opis": "Sala wykładowa, 40 miejsc, HDMI", "aktywny": True},
+)
+Zasob.objects.get_or_create(
+    nazwa="Projektor P01",
+    defaults={"typ": Zasob.Typ.SPRZET, "lokalizacja": "Magazyn A", "opis": "Projektor przenośny FullHD", "aktywny": True},
+)
+
+User = get_user_model()
+grupy = zapewnij_grupy_rol()
+# Przypisanie roli biznesowej administratora istniejącemu kontu (np. utworzonemu przez createsuperuser):
+admin_konto = User.objects.filter(is_superuser=True).first()
+if admin_konto:
+    admin_konto.groups.add(grupy[Rola.ADMINISTRATOR])
+```
 
 | Nazwa | Typ | Lokalizacja |
 |---|---|---|
 | Sala 101 | Sala | Budynek A |
 | Projektor P01 | Sprzęt | Magazyn A |
 
-Konta i rekordy demonstracyjne są tworzone na danej instalacji. Dane bazy są utrwalane w wolumenie pgdata.
+## Najważniejsze adresy aplikacji webowej
 
-## Obsługa aplikacji
+- `http://localhost:8000/accounts/login/` — logowanie użytkownika.
+- `http://localhost:8000/accounts/rejestracja/` — rejestracja konta studenta.
+- `http://localhost:8000/zasoby/` — katalog zasobów, filtry i sprawdzanie dostępności przedziału czasu.
+- `http://localhost:8000/zasoby/ID/` — szczegóły zasobu i nadchodzące zajęte terminy.
+- `http://localhost:8000/zasoby/ID/rezerwuj/` — formularz nowej rezerwacji.
+- `http://localhost:8000/moje-rezerwacje/` — lista własnych zgłoszeń, decyzji oraz dostępnych akcji.
+- `http://localhost:8000/rezerwacje/ID/` — szczegóły zgłoszenia i historia operacji.
+- `http://localhost:8000/rezerwacje/ID/edytuj/` — edycja własnej przyszłej rezerwacji.
+- `http://localhost:8000/decyzje/` — panel decyzji administratora (lista oczekujących zgłoszeń oraz rozpatrywanie).
+- `http://localhost:8000/admin/` — panel administracyjny Django (zarządzanie zasobami, rolami i aktywnością kont).
 
-1. Otworzyć http://localhost:8000/zasoby/ i zalogować się.
-2. Przy wybranym zasobie kliknąć Rezerwuj.
-3. Podać przyszły początek, koniec oraz cel wykorzystania.
-4. Zapisać formularz. Po powodzeniu otworzy się strona Moje rezerwacje.
-5. Sprawdzić status Oczekująca i daty w strefie Europe/Warsaw.
+## Ochrona przed kolizjami i obsługa współbieżności
 
-Adres formularza ma postać /zasoby/ID/rezerwuj/, gdzie ID jest identyfikatorem zasobu. Lista zgłoszeń użytkownika jest dostępna pod /moje-rezerwacje/.
+Termin blokują rezerwacje w statusach `Oczekująca` oraz `Zatwierdzona`. Statusy `Odrzucona` i `Anulowana` zwalniają termin. Ograniczenie `rezerwacja_bez_kolizji` porównuje identyfikator zasobu i przedział czasu `[początek, koniec)`, co dopuszcza rezerwacje sąsiadujące ze sobą na styku godzin.
 
-## Ochrona przed kolizjami
+Wszystkie operacje zmieniające stan (`utworz_rezerwacje`, `edytuj_rezerwacje`, `anuluj_rezerwacje`, `zatwierdz_rezerwacje`, `odrzuc_rezerwacje`) wykonują zapis danych biznesowych i wpisu historii w jednej transakcji atomowej. W przypadku wykrycia przez PostgreSQL przejściowego zakleszczenia (`SQLSTATE 40P01`) cała transakcja jest wycofywana i ponawiana ograniczoną liczbę razy w nowej transakcji, bez duplikowania decyzji ani zdarzeń historii.
 
-Termin blokują rezerwacje oczekujące i zatwierdzone. Ograniczenie rezerwacja_bez_kolizji porównuje identyfikator zasobu i przedział czasu z granicami [początek, koniec). Pozwala to zapisać rezerwację rozpoczynającą się dokładnie w chwili zakończenia poprzedniej.
+## Uruchomienie testów automatycznych
 
-Formularz sprawdza zajętość przed zapisem. W razie konfliktu powstałego między walidacją a zapisem PostgreSQL odrzuca operację, a widok obsługuje IntegrityError w transakcji i wyświetla komunikat o zajętym terminie.
+Pełny zestaw testów automatycznych (wymagający bazy PostgreSQL ze względu na `ExclusionConstraint` oraz testy współbieżności `TransactionTestCase`) uruchamia się poleceniem:
 
-## Wykonana weryfikacja
+```powershell
+docker compose exec web python manage.py test -v 2
+```
 
-| Sprawdzenie | Wynik |
-|---|---|
-| Uruchomienie, migracje i logowanie | Poprawne |
-| Zapis rezerwacji i lista własnych zgłoszeń | Poprawne |
-| Nakładające się terminy tego samego zasobu | Konflikt odrzucony z komunikatem |
-| Sąsiadujące przedziały czasu | Obie rezerwacje zapisane |
-| Dwa różne zasoby w tym samym terminie | Obie rezerwacje zapisane |
-| Dwie równoczesne transakcje dla tego samego zasobu i terminu | Jedna zapisana, druga odrzucona przez rezerwacja_bez_kolizji |
-
-W teście współbieżności użyto dwóch wątków, oddzielnych połączeń i transakcji oraz wspólnej bariery startowej. Zapis wykonywano bezpośrednio przez ORM. W bazie pozostała jedna rezerwacja, a drugi zapis zgłosił konflikt. Skrypt zgłosił TEST OK i usunął dane techniczne. Test wykonano lokalnie w Django shell.
-
-## Następny etap
-
-Na 2 grudnia zaplanowano pracę nad decyzjami administratora, wydaniami, zwrotami i historią. Pokaz 9 grudnia ma obejmować rezerwację w webie, zatwierdzenie oraz wydanie i zwrot sprzętu w kliencie desktopowym PyQt korzystającym ze wspólnego API.
+Szczegółowy opis modułu webowego oraz kontrakt funkcji przekazanych do integracji z API znajdują się w pliku `kontekst/DOKUMENTACJA_WEB_PAULA.md`.

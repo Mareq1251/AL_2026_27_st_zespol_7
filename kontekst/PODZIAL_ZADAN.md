@@ -58,43 +58,48 @@ Po umieszczeniu dokumentów na Dysku Google należy uzupełnić ostatnią kolumn
 
 ## Paula Brajczewska — aplikacja webowa i decyzje administratora
 
-**Stan początkowy:** Do zrobienia.
+**Stan aktualny:** Do sprawdzenia (moduł webowy, migracja `0003`, obsługa `40P01` i testy na PostgreSQL wykonane na gałęzi `feature/web-decyzje`; oczekuje na integrację z gałęziami `feature/api` oraz `feature/wypozyczenia-historia`).
 
 **Proponowana gałąź:** `feature/web-decyzje`
 
-### Pliki startowe
+### Pliki startowe i utworzone w module
 
 - `katalog/models.py`
+- `katalog/roles.py`
+- `katalog/historia.py`
+- `katalog/services.py`
+- `katalog/context_processors.py`
 - `katalog/forms.py`
 - `katalog/views.py`
 - `katalog/admin.py`
+- `katalog/tests.py`
 - `config/urls.py`
 - `config/settings.py`
-- `katalog/templates/`
-- `katalog/migrations/`
-- `requirements.txt`
+- `katalog/templates/` oraz `katalog/static/katalog/css/style.css`
+- `katalog/migrations/0003_rezerwacja_decyzje_i_historia.py`
+- `kontekst/DOKUMENTACJA_WEB_PAULA.md`
 
 ### Zadania
 
-- [ ] **PAU-01 — Przegląd obecnej aplikacji.** Uruchomić projekt i sprawdzić logowanie, katalog, formularz rezerwacji oraz własne zgłoszenia. Zachować działające funkcje i dotychczasowe adresy.
+- [x] **PAU-01 — Przegląd obecnej aplikacji.** Uruchomić projekt i sprawdzić logowanie, katalog, formularz rezerwacji oraz własne zgłoszenia. Zachować działające funkcje i dotychczasowe adresy.
 
-- [ ] **PAU-02 — Wygląd i nawigacja.** Przygotować wspólny szablon, czytelne formularze, komunikaty i menu. Zapewnić dostęp do katalogu, własnych rezerwacji, logowania i wylogowania. Funkcje administratora wyświetlać zgodnie z uprawnieniami. Poprawić błędne polskie znaki i sprawdzić obsługę klawiatury.
+- [x] **PAU-02 — Wygląd i nawigacja.** Przygotować wspólny szablon, czytelne formularze, komunikaty i menu. Zapewnić dostęp do katalogu, własnych rezerwacji, logowania i wylogowania. Funkcje administratora wyświetlać zgodnie z uprawnieniami. Poprawić błędne polskie znaki i sprawdzić obsługę klawiatury.
 
-- [ ] **PAU-03 — Katalog i dostępność.** Dodać filtrowanie według typu, lokalizacji i parametrów dostępnych w modelu. Umożliwić sprawdzenie dostępności w podanym terminie. Zachować kontrolę kolizji podczas właściwego zapisu.
+- [x] **PAU-03 — Katalog i dostępność.** Dodać filtrowanie według typu, lokalizacji i parametrów dostępnych w modelu. Umożliwić sprawdzenie dostępności w podanym terminie. Zachować kontrolę kolizji podczas właściwego zapisu.
 
-- [ ] **PAU-04 — Rejestracja i konta.** Uzupełnić brakującą rejestrację zwykłego użytkownika, walidację danych i wylogowanie. Uzgodnić wspólny mechanizm ról z Mateuszem Drewnowskim. Użytkownik nie może sam nadać sobie roli administratora, pracownika ani obsługi. Zarządzanie kontami i zasobami może wykorzystywać Django admin po sprawdzeniu wymaganych uprawnień.
+- [x] **PAU-04 — Rejestracja i konta.** Uzupełnić brakującą rejestrację zwykłego użytkownika, walidację danych i wylogowanie. Uzgodnić wspólny mechanizm ról z Mateuszem Drewnowskim. Użytkownik nie może sam nadać sobie roli administratora, pracownika ani obsługi. Zarządzanie kontami i zasobami może wykorzystywać Django admin po sprawdzeniu wymaganych uprawnień.
 
-- [ ] **PAU-05 — Decyzje administratora.** Przygotować listę oczekujących rezerwacji, szczegóły zgłoszenia oraz zatwierdzanie i odrzucanie. Odrzucenie wymaga uzasadnienia. Zapisywać osobę i datę decyzji po stronie serwera. Operacje zmieniające dane wykonywać przez POST z ochroną CSRF. Sprawdzać aktualny status w transakcji i obsłużyć ponowienie tej samej decyzji.
+- [x] **PAU-05 — Decyzje administratora.** Przygotować listę oczekujących rezerwacji, szczegóły zgłoszenia oraz zatwierdzanie i odrzucanie. Odrzucenie wymaga uzasadnienia. Zapisywać osobę i datę decyzji po stronie serwera. Operacje zmieniające dane wykonywać przez POST z ochroną CSRF. Sprawdzać aktualny status w transakcji i obsłużyć ponowienie tej samej decyzji.
 
-- [ ] **PAU-06 — Edycja i anulowanie.** Umożliwić właścicielowi edycję i anulowanie przyszłych rezerwacji w dozwolonych stanach. Zmiana terminu lub zasobu zatwierdzonej rezerwacji wymaga ponownego zatwierdzenia. Nieudana edycja musi pozostawić wcześniejsze dane bez zmian. Uzgodnić blokowanie zmian po wydaniu sprzętu.
+- [x] **PAU-06 — Edycja i anulowanie.** Umożliwić właścicielowi edycję i anulowanie przyszłych rezerwacji w dozwolonych stanach. Zmiana terminu lub zasobu zatwierdzonej rezerwacji wymaga ponownego zatwierdzenia. Nieudana edycja musi pozostawić wcześniejsze dane bez zmian. Uzgodnić blokowanie zmian po wydaniu sprzętu.
 
-- [ ] **PAU-07 — Własne rezerwacje i historia.** Rozszerzyć listę o szczegóły decyzji, uzasadnienia i dostępne akcje. Historię pobierać ze wspólnego modułu. Sprawdzać własność danych zarówno na listach, jak i w szczegółach.
+- [x] **PAU-07 — Własne rezerwacje i historia.** Rozszerzyć listę o szczegóły decyzji, uzasadnienia i dostępne akcje. Historię pobierać ze wspólnego modułu. Sprawdzać własność danych zarówno na listach, jak i w szczegółach.
 
-- [ ] **PAU-08 — Obsługa błędów zapisu.** Zachować ograniczenie `rezerwacja_bez_kolizji`. Uzupełnić obsługę zakleszczenia `40P01` we współpracy z API. Ponowienia muszą być ograniczone i obejmować całą transakcję po jej wycofaniu. Nie traktować każdego błędu bazy jako kolizji i nie tworzyć podwójnych wpisów historii.
+- [x] **PAU-08 — Obsługa błędów zapisu.** Zachować ograniczenie `rezerwacja_bez_kolizji`. Uzupełnić obsługę zakleszczenia `40P01` we współpracy z API. Ponowienia muszą być ograniczone i obejmować całą transakcję po jej wycofaniu. Nie traktować każdego błędu bazy jako kolizji i nie tworzyć podwójnych wpisów historii.
 
-- [ ] **PAU-09 — Testy.** Sprawdzić poprawny zapis, błędne i przeszłe daty, nieaktywny zasób, kolizję, terminy sąsiadujące, cudzą rezerwację, decyzję wykonaną przez studenta, brak uzasadnienia, zwolnienie terminu po odrzuceniu oraz zachowanie danych po nieudanej edycji. Testy równoczesnych zapisów wykonać na PostgreSQL.
+- [x] **PAU-09 — Testy.** Sprawdzić poprawny zapis, błędne i przeszłe daty, nieaktywny zasób, kolizję, terminy sąsiadujące, cudzą rezerwację, decyzję wykonaną przez studenta, brak uzasadnienia, zwolnienie terminu po odrzuceniu oraz zachowanie danych po nieudanej edycji. Testy równoczesnych zapisów wykonać na PostgreSQL.
 
-- [ ] **PAU-10 — Dokumentacja i przekazanie modułu.** Opisać ekrany, reguły, konfigurację kont i sposób uruchomienia testów. Przekazać wspólną logikę rezerwacji i decyzji do wykorzystania przez API.
+- [x] **PAU-10 — Dokumentacja i przekazanie modułu.** Opisać ekrany, reguły, konfigurację kont i sposób uruchomienia testów. Przekazać wspólną logikę rezerwacji i decyzji do wykorzystania przez API.
 
 ### Kryteria odbioru
 
@@ -103,11 +108,11 @@ Po umieszczeniu dokumentów na Dysku Google należy uzupełnić ostatnią kolumn
 - Odrzucenie wymaga uzasadnienia i zwalnia termin.
 - Edycja nie omija blokady kolizji.
 - Błędy zapisu są obsługiwane bez utraty wcześniejszych danych.
-- Istnieją testy i opis modułu.
+- Istnieją testy i opis modułu (`kontekst/DOKUMENTACJA_WEB_PAULA.md`).
 
-**Współpraca:** pola decyzji i role uzgodnić z Mateuszem Drewnowskim. Historię i blokowanie zmian po wydaniu uzgodnić z Mateuszem Perkowskim.
+**Współpraca i jawnie zapisane punkty integracji:** wspólne funkcje biznesowe (`katalog/services.py`), obsługa ról (`katalog/roles.py`) i historii (`katalog/historia.py`) są gotowe do bezpośredniego wywołania przez moduł REST API Mateusza Drewnowskiego. Funkcja `czy_rezerwacja_wydana` obsługuje zarówno zdarzenie `WYDANIE_SPRZETU`, jak i docelową relację modelu `Wypozyczenie` z modułu Mateusza Perkowskiego.
 
-Materiały uzupełniające: [Opis modułu i wymagania](./01_PAULA_WEB.txt).
+Materiały uzupełniające: [Opis modułu i wymagania](./01_PAULA_WEB.txt), [Dokumentacja przekazanego modułu](./DOKUMENTACJA_WEB_PAULA.md).
 
 ## Mateusz Perkowski — wydania, zwroty i historia operacji
 
