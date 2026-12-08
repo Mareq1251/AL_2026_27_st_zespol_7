@@ -1,0 +1,23 @@
+{% extends "katalog/base.html" %}
+
+{% block title %}Brak uprawnień (403) — UniBook{% endblock %}
+
+{% block content %}
+  <div class="card card-narrow">
+    <h1>Brak uprawnień do tej operacji</h1>
+    <div class="alert alert-error" role="alert">
+      {% if exception %}
+        {{ exception }}
+      {% else %}
+        Twoje konto nie posiada uprawnień wymaganych do wyświetlenia tej strony lub wykonania żądanej akcji.
+      {% endif %}
+    </div>
+    <p class="page-lead">
+      Dostęp do cudzych rezerwacji oraz funkcji decyzyjnych administratora jest weryfikowany po stronie serwera.
+    </p>
+    <div class="form-actions">
+      <a class="btn btn-primary" href="{% url 'lista_zasobow' %}">Przejdź do katalogu zasobów</a>
+      <a class="btn btn-secondary" href="{% url 'moje_rezerwacje' %}">Moje rezerwacje</a>
+    </div>
+  </div>
+{% endblock %}

@@ -41,6 +41,9 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                # Mój context processor - dorzuca do każdego szablonu rolę zalogowanego użytkownika
+                # i licznik oczekujących zgłoszeń dla admina w górnym menu.
+                "katalog.context_processors.nawigacja_unibook",
             ],
         },
     },
@@ -48,14 +51,16 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "config.wsgi.application"
 
+# Domyślnie łączymy się z kontenerem "db" z Docker Compose, ale zostawiam os.environ.get,
+# żeby dało się też odpalić testy lokalnie poza kontenerem web (np. z POSTGRES_HOST=127.0.0.1).
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.postgresql",
         "NAME": os.environ["POSTGRES_DB"],
         "USER": os.environ["POSTGRES_USER"],
         "PASSWORD": os.environ["POSTGRES_PASSWORD"],
-        "HOST": "db",
-        "PORT": "5432",
+        "HOST": os.environ.get("POSTGRES_HOST", "db"),
+        "PORT": os.environ.get("POSTGRES_PORT", "5432"),
     },
 }
 
@@ -83,5 +88,6 @@ STATIC_URL = "static/"
 
 LOGIN_URL = "/accounts/login/"
 LOGIN_REDIRECT_URL = "/zasoby/"
+LOGOUT_REDIRECT_URL = "/accounts/login/"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

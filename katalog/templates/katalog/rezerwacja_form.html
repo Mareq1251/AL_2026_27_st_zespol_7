@@ -1,20 +1,51 @@
-<!DOCTYPE html>
-<html lang="pl">
-<head>
-  <meta charset="UTF-8">
-  <title>Rezerwacja UniBook</title>
-</head>
-<body>
-  <h1>Rezerwacja zasobu {{ zasob.nazwa }}</h1>
-  <p>Lokalizacja — {{ zasob.lokalizacja }}</p>
-  <p>Podaj godziny w strefie Europe/Warsaw.</p>
+{% extends "katalog/base.html" %}
 
-  <form method="post">
-    {% csrf_token %}
-    {{ form.as_p }}
-    <button type="submit">Zarezerwuj</button>
-  </form>
+{% block title %}Rezerwacja: {{ zasob.nazwa }} — UniBook{% endblock %}
 
-  <p><a href="{% url 'lista_zasobow' %}">Wróć do katalogu</a></p>
-</body>
-</html>
+{% block content %}
+  <div class="card card-narrow">
+    <div class="page-header">
+      <div>
+        <h1>Rezerwacja zasobu {{ zasob.nazwa }}</h1>
+        <p class="page-lead">
+          {{ zasob.get_typ_display }} — Lokalizacja: <strong>{{ zasob.lokalizacja }}</strong>.<br>
+          Podaj godziny w strefie <strong>Europe/Warsaw</strong>. Nowe zgłoszenie otrzyma status <strong>Oczekująca</strong>.
+        </p>
+      </div>
+    </div>
+
+    {% if form.non_field_errors %}
+      <div class="alert alert-error" role="alert">
+        {% for error in form.non_field_errors %}
+          <div>{{ error }}</div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <form method="post" id="form-nowa-rezerwacja" novalidate>
+      {% csrf_token %}
+      {% for field in form %}
+        <div class="form-field">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.help_text %}
+            <div class="field-help">{{ field.help_text }}</div>
+          {% endif %}
+          {% if field.errors %}
+            <ul class="field-errors" role="alert">
+              {% for error in field.errors %}
+                <li>{{ error }}</li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+        </div>
+      {% endfor %}
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary" id="btn-zarezerwuj">Zarezerwuj</button>
+        <a class="btn btn-secondary" href="{% url 'szczegoly_zasobu' zasob.id %}">Sprawdź zajęte terminy</a>
+        <a class="btn btn-secondary" href="{% url 'lista_zasobow' %}">Wróć do katalogu</a>
+      </div>
+    </form>
+  </div>
+{% endblock %}

@@ -1,0 +1,106 @@
+{% extends "katalog/base.html" %}
+
+{% block title %}{{ zasob.nazwa }} — szczegóły zasobu — UniBook{% endblock %}
+
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1>{{ zasob.nazwa }}</h1>
+      <p class="page-lead">
+        {{ zasob.get_typ_display }} — Lokalizacja: <strong>{{ zasob.lokalizacja }}</strong>
+      </p>
+    </div>
+    <div class="actions-cell">
+      <a class="btn btn-secondary" href="{% url 'lista_zasobow' %}">Wróć do katalogu</a>
+      {% if zasob.aktywny %}
+        <a class="btn btn-primary" href="{% url 'nowa_rezerwacja' zasob.id %}">Złóż rezerwację</a>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if not zasob.aktywny %}
+    <div class="alert alert-warning" role="status">
+      Ten zasób jest obecnie <strong>nieaktywny</strong> i nie przyjmuje nowych rezerwacji.
+    </div>
+  {% endif %}
+
+  <section class="card">
+    <h2>Informacje o zasobie</h2>
+    <dl class="details-grid">
+      <div class="detail-item">
+        <dt>Nazwa</dt>
+        <dd>{{ zasob.nazwa }}</dd>
+      </div>
+      <div class="detail-item">
+        <dt>Typ</dt>
+        <dd><span class="badge badge-type">{{ zasob.get_typ_display }}</span></dd>
+      </div>
+      <div class="detail-item">
+        <dt>Lokalizacja</dt>
+        <dd>{{ zasob.lokalizacja }}</dd>
+      </div>
+      <div class="detail-item">
+        <dt>Status w katalogu</dt>
+        <dd>
+          {% if zasob.aktywny %}
+            <span class="badge badge-success">Aktywny</span>
+          {% else %}
+            <span class="badge badge-neutral">Nieaktywny</span>
+          {% endif %}
+        </dd>
+      </div>
+    </dl>
+    {% if zasob.opis %}
+      <div style="margin-top: 1rem;">
+        <strong>Opis i parametry:</strong>
+        <p style="margin: 0.35rem 0 0;">{{ zasob.opis }}</p>
+      </div>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Nadchodzące zajęte przedziały czasu</h2>
+    <p class="page-lead" style="margin-top: 0; margin-bottom: 1rem;">
+      Terminy blokują rezerwacje w statusie <strong>Oczekująca</strong> oraz <strong>Zatwierdzona</strong>.
+      Przedziały są półotwarte <code>[początek, koniec)</code> — kolejna rezerwacja może zaczynać się dokładnie o godzinie zakończenia poprzedniej.
+    </p>
+
+    {% if nadchodzace_rezerwacje %}
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Początek</th>
+              <th>Koniec</th>
+              <th>Status blokady</th>
+              {% if czy_admin_biznesowy %}
+                <th>Zgłaszający</th>
+              {% endif %}
+            </tr>
+          </thead>
+          <tbody>
+            {% for rez in nadchodzace_rezerwacje %}
+              <tr>
+                <td>{{ rez.poczatek|date:"d.m.Y H:i" }}</td>
+                <td>{{ rez.koniec|date:"d.m.Y H:i" }}</td>
+                <td>
+                  <span class="badge badge-{{ rez.status }}">{{ rez.get_status_display }}</span>
+                  {% if rez.uzytkownik_id == request.user.id %}
+                    <span class="badge badge-neutral">Twoja rezerwacja</span>
+                  {% endif %}
+                </td>
+                {% if czy_admin_biznesowy %}
+                  <td>
+                    <a href="{% url 'szczegoly_decyzji' rez.id %}">{{ rez.uzytkownik.username }} (#{{ rez.id }})</a>
+                  </td>
+                {% endif %}
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p style="margin: 0; color: var(--text-muted);">Brak nadchodzących rezerwacji blokujących ten zasób.</p>
+    {% endif %}
+  </section>
+{% endblock %}

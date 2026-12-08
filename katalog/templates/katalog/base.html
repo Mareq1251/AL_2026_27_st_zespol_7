@@ -1,0 +1,112 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="UniBook — uczelniany system rezerwacji sal dydaktycznych i sprzętu.">
+  <title>{% block title %}UniBook — system rezerwacji sal i sprzętu{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'katalog/css/style.css' %}">
+</head>
+<body>
+  {# Link ułatwiający obsługę klawiaturą — pierwszym klawiszem Tab można przeskoczyć nawigację #}
+  <a class="skip-link" href="#main-content">Przejdź bezpośrednio do treści</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="{% url 'lista_zasobow' %}" id="nav-brand">
+        <span>UniBook</span>
+        <span class="brand-sub">Rezerwacje uczelniane</span>
+      </a>
+
+      <nav class="main-nav" aria-label="Główna nawigacja">
+        {% if request.user.is_authenticated %}
+          <a
+            class="nav-link"
+            id="nav-katalog"
+            href="{% url 'lista_zasobow' %}"
+            {% if request.resolver_match.url_name == 'lista_zasobow' or request.resolver_match.url_name == 'szczegoly_zasobu' %}aria-current="page"{% endif %}
+          >Katalog zasobów</a>
+
+          <a
+            class="nav-link"
+            id="nav-moje-rezerwacje"
+            href="{% url 'moje_rezerwacje' %}"
+            {% if request.resolver_match.url_name == 'moje_rezerwacje' or request.resolver_match.url_name == 'szczegoly_rezerwacji' %}aria-current="page"{% endif %}
+          >Moje rezerwacje</a>
+
+          {# Notatka na obronę: menu pokazuje panel decyzji tylko osobie z rolą administratora, #}
+          {# ale prawdziwa blokada dostępu jest i tak w widokach backendu (_wymagaj_administratora -> 403). #}
+          {% if czy_admin_biznesowy %}
+            <a
+              class="nav-link"
+              id="nav-decyzje"
+              href="{% url 'lista_decyzji' %}"
+              {% if request.resolver_match.url_name == 'lista_decyzji' or request.resolver_match.url_name == 'szczegoly_decyzji' %}aria-current="page"{% endif %}
+            >
+              <span>Decyzje administratora</span>
+              {% if liczba_oczekujacych_decyzji %}
+                <span class="nav-count" title="Oczekujące zgłoszenia">{{ liczba_oczekujacych_decyzji }}</span>
+              {% endif %}
+            </a>
+          {% endif %}
+
+          {% if request.user.is_staff or request.user.is_superuser %}
+            <a class="nav-link" id="nav-django-admin" href="{% url 'admin:index' %}">Panel danych</a>
+          {% endif %}
+        {% else %}
+          <a
+            class="nav-link"
+            id="nav-login"
+            href="{% url 'login' %}"
+            {% if request.resolver_match.url_name == 'login' %}aria-current="page"{% endif %}
+          >Logowanie</a>
+          <a
+            class="nav-link"
+            id="nav-rejestracja"
+            href="{% url 'rejestracja' %}"
+            {% if request.resolver_match.url_name == 'rejestracja' %}aria-current="page"{% endif %}
+          >Rejestracja</a>
+        {% endif %}
+      </nav>
+
+      {% if request.user.is_authenticated %}
+        <div class="user-panel">
+          <span class="user-chip">
+            <span>{{ request.user.username }}</span>
+            <span class="role-tag">{{ etykieta_roli_uzytkownika }}</span>
+          </span>
+          {# W Django 5 wylogowanie wymaga żądania POST z tokenem CSRF (ochrona przed wymuszeniem wylogowania przez GET) #}
+          <form class="logout-form" method="post" action="{% url 'logout' %}">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-ghost-light" id="btn-wyloguj">Wyloguj</button>
+          </form>
+        </div>
+      {% endif %}
+    </div>
+  </header>
+
+  <main id="main-content" class="site-main" tabindex="-1">
+    <div class="container">
+      {% if messages %}
+        <ul class="messages-list" aria-live="polite">
+          {% for message in messages %}
+            <li class="alert alert-{{ message.level_tag|default:'info' }}" role="status">
+              {{ message }}
+            </li>
+          {% endfor %}
+        </ul>
+      {% endif %}
+
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>UniBook — system rezerwacji sal i sprzętu uczelnianego</span>
+      <span>Wszystkie daty i godziny prezentowane są w strefie czasowej <strong>Europe/Warsaw</strong>.</span>
+    </div>
+  </footer>
+</body>
+</html>

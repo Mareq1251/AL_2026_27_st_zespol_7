@@ -1,0 +1,50 @@
+{% extends "katalog/base.html" %}
+
+{% block title %}Rejestracja konta — UniBook{% endblock %}
+
+{% block content %}
+  <div class="card card-narrow">
+    <div class="page-header">
+      <div>
+        <h1>Rejestracja konta w UniBook</h1>
+        <p class="page-lead">
+          Nowe konto otrzymuje domyślnie rolę <strong>Student</strong>. Role pracownika, obsługi i administratora
+          nadaje wyłącznie administrator systemu.
+        </p>
+      </div>
+    </div>
+
+    {% if form.non_field_errors %}
+      <div class="alert alert-error" role="alert">
+        {% for error in form.non_field_errors %}
+          <div>{{ error }}</div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <form method="post" id="form-rejestracja" novalidate>
+      {% csrf_token %}
+      {% for field in form %}
+        <div class="form-field">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.help_text %}
+            <div class="field-help">{{ field.help_text|safe }}</div>
+          {% endif %}
+          {% if field.errors %}
+            <ul class="field-errors" role="alert">
+              {% for error in field.errors %}
+                <li>{{ error }}</li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+        </div>
+      {% endfor %}
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary" id="btn-zarejestruj">Utwórz konto</button>
+        <a class="btn btn-secondary" href="{% url 'login' %}">Mam już konto — zaloguj się</a>
+      </div>
+    </form>
+  </div>
+{% endblock %}
