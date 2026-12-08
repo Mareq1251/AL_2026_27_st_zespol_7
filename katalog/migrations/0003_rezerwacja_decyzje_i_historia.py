@@ -14,6 +14,19 @@ def utworz_domyslne_grupy_rol(apps, schema_editor):
         Group.objects.get_or_create(name=nazwa_roli)
 
 
+def uzupelnij_uzasadnienia_starych_odrzucen(apps, schema_editor):
+    # Zabezpieczenie migracji dla istniejących wolumenów PostgreSQL: jeśli przed migracją 0003
+    # istniała rezerwacja ze statusem ODRZUCONA ustawionym ręcznie w /admin/, uzupełniamy
+    # domyślne uzasadnienie przed założeniem CheckConstraint `rezerwacja_odrzucenie_wymaga_uzasadnienia`.
+    Rezerwacja = apps.get_model("katalog", "Rezerwacja")
+    Rezerwacja.objects.filter(
+        status="ODRZUCONA",
+        uzasadnienie_odrzucenia="",
+    ).update(
+        uzasadnienie_odrzucenia="Odrzucono przed wdrożeniem modułu decyzji."
+    )
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -92,6 +105,10 @@ class Migration(migrations.Migration):
             field=models.TextField(
                 blank=True, default="", verbose_name="uzasadnienie odrzucenia"
             ),
+        ),
+        migrations.RunPython(
+            uzupelnij_uzasadnienia_starych_odrzucen,
+            migrations.RunPython.noop,
         ),
         migrations.AddConstraint(
             model_name="rezerwacja",

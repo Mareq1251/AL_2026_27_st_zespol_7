@@ -1,5 +1,5 @@
 from .models import Rezerwacja
-from .roles import czy_administrator, pobierz_etykiete_roli, pobierz_role
+from .roles import Rola, pobierz_role
 
 
 def nawigacja_unibook(request):
@@ -9,7 +9,9 @@ def nawigacja_unibook(request):
     Uwaga: to jest tylko pomoc dla widoku menu - właściwa kontrola dostępu siedzi w widokach i serwisach!
     """
     uzytkownik = getattr(request, "user", None)
-    admin_biznesowy = czy_administrator(uzytkownik)
+    kod_roli = pobierz_role(uzytkownik)
+    admin_biznesowy = kod_roli == Rola.ADMINISTRATOR
+    etykieta_roli = "Gość" if kod_roli is None else Rola(kod_roli).label
     oczekujace_liczba = 0
 
     if admin_biznesowy:
@@ -18,8 +20,8 @@ def nawigacja_unibook(request):
         ).count()
 
     return {
-        "kod_roli_uzytkownika": pobierz_role(uzytkownik),
-        "etykieta_roli_uzytkownika": pobierz_etykiete_roli(uzytkownik),
+        "kod_roli_uzytkownika": kod_roli,
+        "etykieta_roli_uzytkownika": etykieta_roli,
         "czy_admin_biznesowy": admin_biznesowy,
         "liczba_oczekujacych_decyzji": oczekujace_liczba,
     }

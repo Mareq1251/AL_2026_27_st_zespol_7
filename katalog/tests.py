@@ -4,8 +4,9 @@ from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import Group
-from django.db import OperationalError, connections
+from django.db import OperationalError, connection, connections
 from django.test import Client, TestCase, TransactionTestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
@@ -771,6 +772,59 @@ class DecyzjeAdministratoraTests(BazowyTestUniBookMixin, TestCase):
             uzasadnienie="Sala została wyłączona na czas remontu instalacji.",
         )
         self.assertEqual(odrzucona.status, Rezerwacja.Status.ODRZUCONA)
+
+    def test_zatwierdzenie_przeterminowanego_zgloszenia_jest_zablokowane(self):
+        wczoraj_start = timezone.now() - timedelta(hours=3)
+        wczoraj_koniec = timezone.now() - timedelta(hours=1)
+        zalegla = Rezerwacja.objects.create(
+            uzytkownik=self.student,
+            zasob=self.sala,
+            poczatek=wczoraj_start,
+            koniec=wczoraj_koniec,
+            cel="Zaległe nierozpatrzone zgłoszenie",
+            status=Rezerwacja.Status.OCZEKUJACA,
+        )
+
+        with self.assertRaises(BladStanRezerwacji) as ctx:
+            zatwierdz_rezerwacje(
+                rezerwacja_id=zalegla.id, wykonawca=self.admin
+            )
+        self.assertEqual(ctx.exception.kod, "REZERWACJA_ROZPOCZETA")
+
+    def test_historia_wypozyczenia_automatycznie_dociaga_rezerwacje_i_zasob(self):
+        class AtrapaWypozyczenia:
+            def __init__(self, rezerwacja):
+                self.rezerwacja = rezerwacja
+
+        zdarzenie = zarejestruj_zdarzenie(
+            rodzaj_operacji=ZdarzenieHistorii.RodzajOperacji.WYDANIE_SPRZETU,
+            wykonawca=self.admin,
+            opis="Wydano sprzęt z atrapy wypożyczenia.",
+            wypozyczenie=AtrapaWypozyczenia(self.rezerwacja),
+        )
+        self.assertEqual(zdarzenie.rezerwacja, self.rezerwacja)
+        self.assertEqual(zdarzenie.zasob, self.sala)
+
+    def test_lista_moje_rezerwacje_nie_generuje_zapytan_n_plus_1(self):
+        self.client.force_login(self.student)
+        with CaptureQueriesContext(connection) as zapytania_dla_jednej:
+            odp_1 = self.client.get(reverse("moje_rezerwacje"))
+        self.assertEqual(odp_1.status_code, 200)
+
+        for i in range(4):
+            start = self.jutro_14 + timedelta(hours=2 * i)
+            utworz_rezerwacje(
+                uzytkownik=self.student,
+                zasob=self.projektor,
+                poczatek=start,
+                koniec=start + timedelta(hours=1),
+                cel=f"Seria rezerwacji {i}",
+            )
+
+        with CaptureQueriesContext(connection) as zapytania_dla_pieciu:
+            odp_5 = self.client.get(reverse("moje_rezerwacje"))
+        self.assertEqual(odp_5.status_code, 200)
+        self.assertEqual(len(zapytania_dla_pieciu), len(zapytania_dla_jednej))
 
 
 class BezpieczenstwoCsrfIGetTests(BazowyTestUniBookMixin, TestCase):

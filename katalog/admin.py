@@ -96,6 +96,12 @@ class ZasobAdmin(admin.ModelAdmin):
 
 @admin.register(Rezerwacja)
 class RezerwacjaAdmin(admin.ModelAdmin):
+    """
+    Podgląd rezerwacji w Django Admin.
+    Pola statusu i decyzji są tylko do odczytu, aby nie dało się ominąć walidacji,
+    zapisu decydenta/daty ani rejestracji zdarzenia w ZdarzenieHistorii (decyzje przez /decyzje/ lub API).
+    """
+
     list_display = (
         "id",
         "zasob",
@@ -113,7 +119,13 @@ class RezerwacjaAdmin(admin.ModelAdmin):
         "uzytkownik__email",
         "cel",
     )
-    readonly_fields = ("utworzono", "decydent", "data_decyzji")
+    readonly_fields = (
+        "utworzono",
+        "status",
+        "decydent",
+        "data_decyzji",
+        "uzasadnienie_odrzucenia",
+    )
 
 
 @admin.register(ZdarzenieHistorii)

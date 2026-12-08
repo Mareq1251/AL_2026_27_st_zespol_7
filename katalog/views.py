@@ -4,6 +4,7 @@ from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.db.models import Exists, OuterRef
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -16,7 +17,7 @@ from .forms import (
     RezerwacjaForm,
 )
 from .historia import pobierz_historie_rezerwacji
-from .models import Rezerwacja, Zasob
+from .models import Rezerwacja, Zasob, ZdarzenieHistorii
 from .roles import czy_administrator
 from .services import (
     BladDomenaUniBook,
@@ -242,6 +243,14 @@ def moje_rezerwacje(request):
     rezerwacje_qs = (
         Rezerwacja.objects.filter(uzytkownik=request.user)
         .select_related("zasob", "decydent")
+        .annotate(
+            _ma_wpis_wydania=Exists(
+                ZdarzenieHistorii.objects.filter(
+                    rezerwacja_id=OuterRef("pk"),
+                    rodzaj_operacji=ZdarzenieHistorii.RodzajOperacji.WYDANIE_SPRZETU,
+                )
+            )
+        )
         .order_by("-poczatek")
     )
 
@@ -461,6 +470,25 @@ def lista_decyzji(request):
     )
 
 
+def _pobierz_sasiednie_rezerwacje_dnia(rezerwacja):
+    """Zwraca inne blokujące rezerwacje tego samego zasobu w dniu rozpatrywanego zgłoszenia."""
+    start_dnia = timezone.localtime(rezerwacja.poczatek).replace(
+        hour=0, minute=0, second=0, microsecond=0
+    )
+    koniec_dnia = start_dnia.replace(hour=23, minute=59, second=59)
+    return (
+        Rezerwacja.objects.filter(
+            zasob=rezerwacja.zasob,
+            status__in=Rezerwacja.STATUSY_BLOKUJACE,
+            poczatek__lte=koniec_dnia,
+            koniec__gte=start_dnia,
+        )
+        .exclude(pk=rezerwacja.pk)
+        .select_related("uzytkownik")
+        .order_by("poczatek")
+    )
+
+
 @login_required
 def szczegoly_decyzji(request, rezerwacja_id):
     """
@@ -476,23 +504,7 @@ def szczegoly_decyzji(request, rezerwacja_id):
         rezerwacja, przegladajacy=request.user
     )
     odrzucenie_form = OdrzucenieRezerwacjiForm()
-
-    # Pomocniczy kontekst: inne blokujące rezerwacje tego zasobu w tym samym dniu
-    start_dnia = timezone.localtime(rezerwacja.poczatek).replace(
-        hour=0, minute=0, second=0, microsecond=0
-    )
-    koniec_dnia = start_dnia.replace(hour=23, minute=59, second=59)
-    sasiednie_rezerwacje = (
-        Rezerwacja.objects.filter(
-            zasob=rezerwacja.zasob,
-            status__in=Rezerwacja.STATUSY_BLOKUJACE,
-            poczatek__lte=koniec_dnia,
-            koniec__gte=start_dnia,
-        )
-        .exclude(pk=rezerwacja.pk)
-        .select_related("uzytkownik")
-        .order_by("poczatek")
-    )
+    sasiednie_rezerwacje = _pobierz_sasiednie_rezerwacje_dnia(rezerwacja)
 
     return render(
         request,
@@ -572,7 +584,9 @@ def odrzuc_rezerwacje_widok(request, rezerwacja_id):
                 "rezerwacja": rezerwacja,
                 "historia": historia,
                 "odrzucenie_form": odrzucenie_form,
-                "sasiednie_rezerwacje": [],
+                "sasiednie_rezerwacje": _pobierz_sasiednie_rezerwacje_dnia(
+                    rezerwacja
+                ),
             },
         )
 

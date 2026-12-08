@@ -23,8 +23,19 @@ def zarejestruj_zdarzenie(
     Zapisuje pojedyncze zdarzenie audytowe z czasem serwera.
     Obsługuje też opcjonalne przyszłe pola (np. wypozyczenie=...), gdy zostaną dodane w migracji wypożyczeń.
     """
+    wypozyczenie = dodatkowe_powiazania.get("wypozyczenie")
+    if rezerwacja is None and wypozyczenie is not None:
+        rezerwacja = getattr(wypozyczenie, "rezerwacja", None)
+
     if zasob is None and rezerwacja is not None and rezerwacja.zasob_id:
         zasob = rezerwacja.zasob
+    if zasob is None and wypozyczenie is not None:
+        egzemplarz = getattr(wypozyczenie, "egzemplarz_sprzetu", None) or getattr(
+            wypozyczenie, "egzemplarz", None
+        )
+        zasob = getattr(wypozyczenie, "zasob", None) or getattr(
+            egzemplarz, "zasob", None
+        )
 
     pola = {
         "rodzaj_operacji": rodzaj_operacji,
@@ -46,12 +57,9 @@ def zarejestruj_zdarzenie(
         pola["rezerwacja"] is None
         and pola["zasob"] is None
         and pola["dotyczy_uzytkownika"] is None
-        and not any(
-            pola.get(k) is not None for k in dodatkowe_powiazania if k in dostepne_pola
-        )
     ):
         raise ValidationError(
-            "Zdarzenie historii musi wskazywać przynajmniej jeden obiekt."
+            "Zdarzenie historii musi wskazywać przynajmniej jeden obiekt (rezerwację, zasób lub użytkownika)."
         )
 
     return ZdarzenieHistorii.objects.create(**pola)

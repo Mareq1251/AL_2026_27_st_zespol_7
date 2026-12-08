@@ -1,8 +1,8 @@
 import random
 import time
 
-from django.core.exceptions import ObjectDoesNotExist, ValidationError
-from django.db import IntegrityError, OperationalError, connection, transaction
+from django.core.exceptions import FieldDoesNotExist, ObjectDoesNotExist, ValidationError
+from django.db import IntegrityError, OperationalError, connection, models, transaction
 from django.db.models import Exists, OuterRef, Q
 from django.utils import timezone
 
@@ -127,29 +127,47 @@ def czy_rezerwacja_wydana(rezerwacja):
     """
     Sprawdza, czy dla danej rezerwacji nastąpiło już fizyczne wydanie sprzętu.
     Funkcja jest przygotowana pod integrację z modułem wypożyczeń Mateusza Perkowskiego:
-    1) sprawdza relację OneToOne `rezerwacja.wypozyczenie` (zgodnie z diagramem: maks. 1 wypożyczenie na rezerwację),
-    2) sprawdza ewentualny menedżer `rezerwacja.wypozyczenia`,
-    3) sprawdza, czy w tabeli ZdarzenieHistorii zarejestrowano już zdarzenie WYDANIE_SPRZETU.
+    1) wykorzystuje bufor `_czy_wydana_cache` / adnotację `_ma_wpis_wydania` (brak N+1 na listach),
+    2) sprawdza relację OneToOne `rezerwacja.wypozyczenie` (zgodnie z diagramem: maks. 1 wypożyczenie na rezerwację),
+    3) sprawdza ewentualny menedżer `rezerwacja.wypozyczenia`,
+    4) sprawdza, czy w tabeli ZdarzenieHistorii zarejestrowano już zdarzenie WYDANIE_SPRZETU.
     """
-    try:
-        powiazane_wypozyczenie = getattr(rezerwacja, "wypozyczenie", None)
-        if powiazane_wypozyczenie is not None:
-            return True
-    except ObjectDoesNotExist:
-        pass
+    zapisany_wynik = getattr(rezerwacja, "_czy_wydana_cache", None)
+    if zapisany_wynik is not None:
+        return bool(zapisany_wynik)
 
-    menedzer_wypozyczen = getattr(rezerwacja, "wypozyczenia", None)
-    if menedzer_wypozyczen is not None and hasattr(menedzer_wypozyczen, "exists"):
-        if menedzer_wypozyczen.exists():
-            return True
+    pola_rezerwacji = {f.name for f in Rezerwacja._meta.get_fields()}
 
-    if rezerwacja.pk and ZdarzenieHistorii.objects.filter(
-        rezerwacja_id=rezerwacja.pk,
-        rodzaj_operacji=ZdarzenieHistorii.RodzajOperacji.WYDANIE_SPRZETU,
-    ).exists():
-        return True
+    if "wypozyczenie" in pola_rezerwacji:
+        try:
+            if getattr(rezerwacja, "wypozyczenie", None) is not None:
+                rezerwacja._czy_wydana_cache = True
+                return True
+        except ObjectDoesNotExist:
+            pass
 
-    return False
+    if "wypozyczenia" in pola_rezerwacji:
+        menedzer_wypozyczen = getattr(rezerwacja, "wypozyczenia", None)
+        if menedzer_wypozyczen is not None and hasattr(menedzer_wypozyczen, "exists"):
+            if menedzer_wypozyczen.exists():
+                rezerwacja._czy_wydana_cache = True
+                return True
+
+    adnotacja_historii = getattr(rezerwacja, "_ma_wpis_wydania", None)
+    if adnotacja_historii is not None:
+        wynik = bool(adnotacja_historii)
+        rezerwacja._czy_wydana_cache = wynik
+        return wynik
+
+    wynik = bool(
+        rezerwacja.pk
+        and ZdarzenieHistorii.objects.filter(
+            rezerwacja_id=rezerwacja.pk,
+            rodzaj_operacji=ZdarzenieHistorii.RodzajOperacji.WYDANIE_SPRZETU,
+        ).exists()
+    )
+    rezerwacja._czy_wydana_cache = wynik
+    return wynik
 
 
 def czy_mozna_modyfikowac_rezerwacje(rezerwacja, uzytkownik=None):
@@ -243,16 +261,29 @@ def filtruj_zasoby(
         szukane = fraza.strip()
         filtr_frazy = Q(nazwa__icontains=szukane) | Q(opis__icontains=szukane)
         # Jeśli moduł wypożyczeń dodał już tabele szczegółowe Sala / EgzemplarzSprzetu,
-        # pozwalamy wyszukać też po ich parametrach (wyposażenie, model, nr inwentarzowy).
-        nazwy_relacji = {f.name for f in Zasob._meta.get_fields()}
-        if "sala" in nazwy_relacji:
-            filtr_frazy |= Q(sala__wyposazenie__icontains=szukane) | Q(
-                sala__numer__icontains=szukane
-            )
-        if "egzemplarz_sprzetu" in nazwy_relacji:
-            filtr_frazy |= Q(
-                egzemplarz_sprzetu__numer_inwentarzowy__icontains=szukane
-            ) | Q(egzemplarz_sprzetu__model__icontains=szukane)
+        # pozwalamy wyszukać też po ich rzeczywistych polach tekstowych (bez ryzyka FieldError przy innej nazwie pola).
+        for nazwa_relacji, preferowane_pola in (
+            ("sala", ("wyposazenie", "numer")),
+            ("egzemplarz_sprzetu", ("numer_inwentarzowy", "model", "stan_techniczny")),
+            ("egzemplarzsprzetu", ("numer_inwentarzowy", "model", "stan_techniczny")),
+        ):
+            try:
+                relacja = Zasob._meta.get_field(nazwa_relacji)
+            except FieldDoesNotExist:
+                continue
+            powiazany_model = getattr(relacja, "related_model", None)
+            if powiazany_model is None:
+                continue
+            pola_tekstowe = {
+                f.name
+                for f in powiazany_model._meta.get_fields()
+                if isinstance(f, (models.CharField, models.TextField))
+            }
+            for pole_szczegolu in preferowane_pola:
+                if pole_szczegolu in pola_tekstowe:
+                    filtr_frazy |= Q(
+                        **{f"{nazwa_relacji}__{pole_szczegolu}__icontains": szukane}
+                    )
         zasoby = zasoby.filter(filtr_frazy)
 
     if dostepny_od and dostepny_do and dostepny_od < dostepny_do:
@@ -600,6 +631,12 @@ def zatwierdz_rezerwacje(*, rezerwacja_id, wykonawca):
             raise BladStanRezerwacji(
                 f"Nie można zatwierdzić rezerwacji w statusie „{rezerwacja.get_status_display()}”.",
                 kod="NIEPOPRAWNY_STATUS",
+            )
+
+        if rezerwacja.poczatek <= timezone.now():
+            raise BladStanRezerwacji(
+                "Nie można zatwierdzić rezerwacji, której termin rozpoczęcia już minął.",
+                kod="REZERWACJA_ROZPOCZETA",
             )
 
         if not rezerwacja.zasob.aktywny:
