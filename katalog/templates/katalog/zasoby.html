@@ -1,25 +1,155 @@
-<!DOCTYPE html>
-<html lang="pl">
-<head>
-  <meta charset="UTF-8">
-  <title>Katalog UniBook</title>
-</head>
-<body>
-  <h1>Katalog zasobów UniBook</h1>
+{% extends "katalog/base.html" %}
 
-  <p>Zalogowano jako {{ request.user.username }}</p>
-  <p><a href="{% url 'moje_rezerwacje' %}">Moje rezerwacje</a></p>
+{% block title %}Katalog zasobów — UniBook{% endblock %}
 
-  <ul>
-    {% for zasob in zasoby %}
-      <li>
-        {{ zasob.nazwa }} — {{ zasob.get_typ_display }}
-        — {{ zasob.lokalizacja }}
-        <a href="{% url 'nowa_rezerwacja' zasob.id %}">Rezerwuj</a>
-      </li>
-    {% empty %}
-      <li>Brak aktywnych zasobów.</li>
-    {% endfor %}
-  </ul>
-</body>
-</html>
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1>Katalog zasobów UniBook</h1>
+      <p class="page-lead">
+        Przeglądaj dostępne sale oraz sprzęt uczelniany, filtruj według parametrów i sprawdź wolny przedział czasu.
+      </p>
+    </div>
+  </div>
+
+  <section class="card" aria-labelledby="naglowek-filtrow">
+    <h2 id="naglowek-filtrow">Filtrowanie i sprawdzanie dostępności</h2>
+
+    {% if filtr_form.non_field_errors %}
+      <div class="alert alert-error" role="alert">
+        {% for error in filtr_form.non_field_errors %}
+          <div>{{ error }}</div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <form method="get" action="{% url 'lista_zasobow' %}" id="form-filtr-zasobow">
+      <div class="form-grid">
+        <div class="form-field">
+          <label for="{{ filtr_form.typ.id_for_label }}">{{ filtr_form.typ.label }}</label>
+          {{ filtr_form.typ }}
+        </div>
+
+        <div class="form-field">
+          <label for="{{ filtr_form.lokalizacja.id_for_label }}">{{ filtr_form.lokalizacja.label }}</label>
+          {{ filtr_form.lokalizacja }}
+          <datalist id="lokalizacje-podpowiedzi">
+            {% for lok in dostepne_lokalizacje %}
+              <option value="{{ lok }}"></option>
+            {% endfor %}
+          </datalist>
+        </div>
+
+        <div class="form-field">
+          <label for="{{ filtr_form.fraza.id_for_label }}">{{ filtr_form.fraza.label }}</label>
+          {{ filtr_form.fraza }}
+        </div>
+
+        {% if filtr_form.stan_aktywnosci %}
+          <div class="form-field">
+            <label for="{{ filtr_form.stan_aktywnosci.id_for_label }}">{{ filtr_form.stan_aktywnosci.label }}</label>
+            {{ filtr_form.stan_aktywnosci }}
+          </div>
+        {% endif %}
+      </div>
+
+      <div class="form-grid" style="margin-top: 1rem;">
+        <div class="form-field">
+          <label for="{{ filtr_form.dostepny_od.id_for_label }}">{{ filtr_form.dostepny_od.label }} (Europe/Warsaw)</label>
+          {{ filtr_form.dostepny_od }}
+          {% if filtr_form.dostepny_od.errors %}
+            <ul class="field-errors" role="alert">
+              {% for error in filtr_form.dostepny_od.errors %}<li>{{ error }}</li>{% endfor %}
+            </ul>
+          {% endif %}
+        </div>
+
+        <div class="form-field">
+          <label for="{{ filtr_form.dostepny_do.id_for_label }}">{{ filtr_form.dostepny_do.label }} (Europe/Warsaw)</label>
+          {{ filtr_form.dostepny_do }}
+          {% if filtr_form.dostepny_do.errors %}
+            <ul class="field-errors" role="alert">
+              {% for error in filtr_form.dostepny_do.errors %}<li>{{ error }}</li>{% endfor %}
+            </ul>
+          {% endif %}
+        </div>
+
+        <div class="form-field" style="align-self: center;">
+          <div class="form-check">
+            {{ filtr_form.tylko_wolne }}
+            <label for="{{ filtr_form.tylko_wolne.id_for_label }}">{{ filtr_form.tylko_wolne.label }}</label>
+          </div>
+        </div>
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary" id="btn-filtruj">Zastosuj filtry</button>
+        <a class="btn btn-secondary" href="{% url 'lista_zasobow' %}">Wyczyść filtry</a>
+      </div>
+    </form>
+
+    {% if sprawdzono_przedzial %}
+      {# Notatka na obronę (PAU-03 / konspekt 9.1): wynik wyszukiwarki wolnego terminu nie daje gwarancji zapisu, #}
+      {# bo między obejrzeniem listy a wysłaniem formularza ktoś inny może zająć termin w bazie. #}
+      <div class="alert alert-info" style="margin-top: 1rem; margin-bottom: 0;">
+        Sprawdzono przedział <strong>{{ filtr_form.cleaned_data.dostepny_od|date:"d.m.Y H:i" }} – {{ filtr_form.cleaned_data.dostepny_do|date:"d.m.Y H:i" }}</strong>.
+        Wynik ma charakter orientacyjny — ostateczna weryfikacja braku kolizji odbywa się w bazie PostgreSQL w chwili zapisu rezerwacji.
+      </div>
+    {% endif %}
+  </section>
+
+  {% if zasoby %}
+    <div class="resources-grid">
+      {% for zasob in zasoby %}
+        <article class="resource-card {% if not zasob.aktywny %}resource-card-inactive{% endif %}">
+          <div>
+            <div class="resource-top">
+              <h2 class="resource-title">
+                <a href="{% url 'szczegoly_zasobu' zasob.id %}">{{ zasob.nazwa }}</a>
+              </h2>
+              <div style="display: flex; gap: 0.35rem; flex-wrap: wrap;">
+                <span class="badge badge-type">{{ zasob.get_typ_display }}</span>
+                {% if not zasob.aktywny %}
+                  <span class="badge badge-neutral">Nieaktywny</span>
+                {% elif sprawdzono_przedzial %}
+                  {% if zasob.zajety_w_przedziale %}
+                    <span class="badge badge-danger">Zajęty w terminie</span>
+                  {% else %}
+                    <span class="badge badge-success">Wolny w terminie</span>
+                  {% endif %}
+                {% endif %}
+              </div>
+            </div>
+
+            <p class="resource-meta">Lokalizacja: <strong>{{ zasob.lokalizacja }}</strong></p>
+
+            {% if zasob.opis %}
+              <p class="resource-desc">{{ zasob.opis }}</p>
+            {% else %}
+              <p class="resource-desc" style="color: var(--text-muted);">Brak dodatkowego opisu parametrów.</p>
+            {% endif %}
+          </div>
+
+          <div class="resource-footer">
+            <a class="btn btn-secondary btn-sm" href="{% url 'szczegoly_zasobu' zasob.id %}">Szczegóły i zajętość</a>
+
+            {% if not zasob.aktywny %}
+              <span style="font-size: 0.84rem; color: var(--text-muted);">Wyłączony z nowych rezerwacji</span>
+            {% elif sprawdzono_przedzial and zasob.zajety_w_przedziale %}
+              <a class="btn btn-secondary btn-sm" href="{% url 'nowa_rezerwacja' zasob.id %}">Wybierz inny termin</a>
+            {% elif query_terminu %}
+              <a class="btn btn-primary btn-sm" href="{% url 'nowa_rezerwacja' zasob.id %}?{{ query_terminu }}">Rezerwuj ten termin</a>
+            {% else %}
+              <a class="btn btn-primary btn-sm" href="{% url 'nowa_rezerwacja' zasob.id %}">Rezerwuj</a>
+            {% endif %}
+          </div>
+        </article>
+      {% endfor %}
+    </div>
+  {% else %}
+    <div class="card empty-state">
+      <p>Brak zasobów spełniających wybrane kryteria filtrowania.</p>
+      <a class="btn btn-secondary" href="{% url 'lista_zasobow' %}">Pokaż wszystkie aktywne zasoby</a>
+    </div>
+  {% endif %}
+{% endblock %}

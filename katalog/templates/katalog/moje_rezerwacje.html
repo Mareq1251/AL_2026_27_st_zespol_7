@@ -1,40 +1,119 @@
-<!DOCTYPE html>
-<html lang="pl">
-<head>
-  <meta charset="UTF-8">
-  <title>Moje rezerwacje UniBook</title>
-</head>
-<body>
-  <h1>Moje rezerwacje</h1>
-  <p><a href="{% url 'lista_zasobow' %}">Katalog zasobów</a></p>
+{% extends "katalog/base.html" %}
 
-  <table border="1" cellpadding="8">
-    <thead>
-      <tr>
-        <th>Zasób</th>
-        <th>Początek</th>
-        <th>Koniec</th>
-        <th>Cel</th>
-        <th>Status</th>
-      </tr>
-    </thead>
-    <tbody>
-      {% for rezerwacja in rezerwacje %}
-        <tr>
-          <td>{{ rezerwacja.zasob.nazwa }}</td>
-          <td>{{ rezerwacja.poczatek|date:"d.m.Y H:i" }}</td>
-          <td>{{ rezerwacja.koniec|date:"d.m.Y H:i" }}</td>
-          <td>{{ rezerwacja.cel }}</td>
-          <td>{{ rezerwacja.get_status_display }}</td>
-        </tr>
-      {% empty %}
-        <tr>
-          <td colspan="5">Nie masz jeszcze rezerwacji.</td>
-        </tr>
-      {% endfor %}
-    </tbody>
-  </table>
+{% block title %}Moje rezerwacje — UniBook{% endblock %}
 
-  <p>Godziny w strefie Europe/Warsaw.</p>
-</body>
-</html>
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1>Moje rezerwacje</h1>
+      <p class="page-lead">
+        Lista Twoich zgłoszeń rezerwacyjnych wraz ze statusem decyzji administratora, uzasadnieniami oraz historią.
+      </p>
+    </div>
+    <a class="btn btn-primary" href="{% url 'lista_zasobow' %}">Nowa rezerwacja z katalogu</a>
+  </div>
+
+  <div class="filter-pills" role="navigation" aria-label="Filtrowanie po statusie">
+    <a
+      class="pill-link {% if not wybrany_status %}pill-link-active{% endif %}"
+      href="{% url 'moje_rezerwacje' %}"
+    >Wszystkie</a>
+    {% for kod, etykieta in statusy_wyboru %}
+      <a
+        class="pill-link {% if wybrany_status == kod %}pill-link-active{% endif %}"
+        href="{% url 'moje_rezerwacje' %}?status={{ kod }}"
+      >{{ etykieta }}</a>
+    {% endfor %}
+  </div>
+
+  <div class="card">
+    {% if rezerwacje %}
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Zasób</th>
+              <th>Początek</th>
+              <th>Koniec</th>
+              <th>Cel</th>
+              <th>Status i decyzja</th>
+              <th>Dostępne akcje</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for rezerwacja in rezerwacje %}
+              <tr>
+                <td>
+                  <strong>{{ rezerwacja.zasob.nazwa }}</strong><br>
+                  <span style="font-size: 0.84rem; color: var(--text-muted);">
+                    {{ rezerwacja.zasob.get_typ_display }} • {{ rezerwacja.zasob.lokalizacja }}
+                  </span>
+                  {% if not rezerwacja.zasob.aktywny %}
+                    <div style="margin-top: 0.25rem;">
+                      <span class="badge badge-neutral">Zasób nieaktywny</span>
+                    </div>
+                  {% endif %}
+                </td>
+                <td>{{ rezerwacja.poczatek|date:"d.m.Y H:i" }}</td>
+                <td>{{ rezerwacja.koniec|date:"d.m.Y H:i" }}</td>
+                <td>{{ rezerwacja.cel|truncatechars:90 }}</td>
+                <td>
+                  <span class="badge badge-{{ rezerwacja.status }}">{{ rezerwacja.get_status_display }}</span>
+
+                  {% if rezerwacja.data_decyzji %}
+                    <div style="margin-top: 0.35rem; font-size: 0.82rem; color: var(--text-muted);">
+                      Decyzja: {{ rezerwacja.data_decyzji|date:"d.m.Y H:i" }}
+                      {% if rezerwacja.decydent %}({{ rezerwacja.decydent.username }}){% endif %}
+                    </div>
+                  {% endif %}
+
+                  {% if rezerwacja.status == 'ODRZUCONA' and rezerwacja.uzasadnienie_odrzucenia %}
+                    <div style="margin-top: 0.35rem; font-size: 0.85rem; color: var(--danger-text);">
+                      <strong>Powód odrzucenia:</strong> {{ rezerwacja.uzasadnienie_odrzucenia }}
+                    </div>
+                  {% endif %}
+
+                  {% if rezerwacja.sprzet_wydany %}
+                    <div style="margin-top: 0.35rem;">
+                      <span class="badge badge-type">Sprzęt wydany</span>
+                    </div>
+                  {% endif %}
+                </td>
+                <td>
+                  <div class="actions-cell">
+                    <a
+                      class="btn btn-secondary btn-sm"
+                      href="{% url 'szczegoly_rezerwacji' rezerwacja.id %}"
+                    >Szczegóły i historia</a>
+
+                    {% if rezerwacja.mozna_modyfikowac %}
+                      <a
+                        class="btn btn-secondary btn-sm"
+                        href="{% url 'edytuj_rezerwacje' rezerwacja.id %}"
+                      >Edytuj</a>
+
+                      {# Anulowanie przesyłamy wyłącznie formularzem POST z ochroną CSRF #}
+                      <form
+                        method="post"
+                        action="{% url 'anuluj_rezerwacje' rezerwacja.id %}"
+                        onsubmit="return confirm('Czy na pewno chcesz anulować tę rezerwację? Termin zostanie zwolniony.');"
+                      >
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-danger btn-sm">Anuluj</button>
+                      </form>
+                    {% endif %}
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state">
+        <p>Nie masz jeszcze rezerwacji{% if wybrany_status %} o wybranym statusie{% endif %}.</p>
+        <a class="btn btn-primary" href="{% url 'lista_zasobow' %}">Przejdź do katalogu zasobów</a>
+      </div>
+    {% endif %}
+  </div>
+{% endblock %}

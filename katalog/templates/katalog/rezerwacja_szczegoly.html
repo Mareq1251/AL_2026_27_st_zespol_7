@@ -1,0 +1,126 @@
+{% extends "katalog/base.html" %}
+
+{% block title %}Szczegóły rezerwacji #{{ rezerwacja.id }} — UniBook{% endblock %}
+
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1>Rezerwacja #{{ rezerwacja.id }} — {{ rezerwacja.zasob.nazwa }}</h1>
+      <p class="page-lead">
+        Złożono: {{ rezerwacja.utworzono|date:"d.m.Y H:i" }} •
+        Status: <span class="badge badge-{{ rezerwacja.status }}">{{ rezerwacja.get_status_display }}</span>
+      </p>
+    </div>
+
+    <div class="actions-cell">
+      <a class="btn btn-secondary" href="{% url 'moje_rezerwacje' %}">Wróć do moich rezerwacji</a>
+      {% if czy_admin_biznesowy %}
+        <a class="btn btn-secondary" href="{% url 'szczegoly_decyzji' rezerwacja.id %}">Widok administratora</a>
+      {% endif %}
+      {% if mozna_modyfikowac %}
+        <a class="btn btn-primary" href="{% url 'edytuj_rezerwacje' rezerwacja.id %}">Edytuj rezerwację</a>
+        <form
+          method="post"
+          action="{% url 'anuluj_rezerwacje' rezerwacja.id %}"
+          onsubmit="return confirm('Czy na pewno chcesz anulować tę rezerwację?');"
+        >
+          {% csrf_token %}
+          <button type="submit" class="btn btn-danger">Anuluj rezerwację</button>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if sprzet_wydany %}
+    <div class="alert alert-info" role="note">
+      Dla tej rezerwacji odnotowano fizyczne wydanie sprzętu — edycja terminu oraz anulowanie zgłoszenia są zablokowane.
+    </div>
+  {% endif %}
+
+  <section class="card">
+    <h2>Dane rezerwacji i rozstrzygnięcia</h2>
+    <dl class="details-grid">
+      <div class="detail-item">
+        <dt>Zasób</dt>
+        <dd>
+          {{ rezerwacja.zasob.nazwa }} ({{ rezerwacja.zasob.get_typ_display }})<br>
+          <span style="font-size: 0.86rem; color: var(--text-muted);">{{ rezerwacja.zasob.lokalizacja }}</span>
+        </dd>
+      </div>
+      <div class="detail-item">
+        <dt>Zgłaszający</dt>
+        <dd>
+          {{ rezerwacja.uzytkownik.get_full_name|default:rezerwacja.uzytkownik.username }}
+          ({{ rezerwacja.uzytkownik.username }})
+        </dd>
+      </div>
+      <div class="detail-item">
+        <dt>Początek (Europe/Warsaw)</dt>
+        <dd>{{ rezerwacja.poczatek|date:"d.m.Y H:i" }}</dd>
+      </div>
+      <div class="detail-item">
+        <dt>Koniec (Europe/Warsaw)</dt>
+        <dd>{{ rezerwacja.koniec|date:"d.m.Y H:i" }}</dd>
+      </div>
+      <div class="detail-item">
+        <dt>Aktualny status</dt>
+        <dd><span class="badge badge-{{ rezerwacja.status }}">{{ rezerwacja.get_status_display }}</span></dd>
+      </div>
+      <div class="detail-item">
+        <dt>Decyzja administratora</dt>
+        <dd>
+          {% if rezerwacja.data_decyzji %}
+            {{ rezerwacja.data_decyzji|date:"d.m.Y H:i" }}
+            {% if rezerwacja.decydent %}
+              przez <strong>{{ rezerwacja.decydent.get_full_name|default:rezerwacja.decydent.username }}</strong>
+            {% endif %}
+          {% else %}
+            <span style="color: var(--text-muted);">Brak decyzji (lub zgłoszenie ponownie oczekuje)</span>
+          {% endif %}
+        </dd>
+      </div>
+    </dl>
+
+    <div style="margin-top: 1.1rem;">
+      <strong>Cel wykorzystania:</strong>
+      <p style="margin: 0.35rem 0 0;">{{ rezerwacja.cel }}</p>
+    </div>
+
+    {% if rezerwacja.status == 'ODRZUCONA' and rezerwacja.uzasadnienie_odrzucenia %}
+      <div class="alert alert-error" style="margin-top: 1.1rem; margin-bottom: 0;">
+        <strong>Uzasadnienie odrzucenia:</strong><br>
+        {{ rezerwacja.uzasadnienie_odrzucenia }}
+      </div>
+    {% endif %}
+  </section>
+
+  <section class="card">
+    <h2>Historia operacji dotyczących rezerwacji</h2>
+    {% if historia %}
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Data i godzina</th>
+              <th>Operacja</th>
+              <th>Wykonawca</th>
+              <th>Opis zdarzenia</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for zdarzenie in historia %}
+              <tr>
+                <td>{{ zdarzenie.czas|date:"d.m.Y H:i:s" }}</td>
+                <td><strong>{{ zdarzenie.get_rodzaj_operacji_display }}</strong></td>
+                <td>{{ zdarzenie.wykonawca.username }}</td>
+                <td>{{ zdarzenie.opis }}</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p style="margin: 0; color: var(--text-muted);">Brak zarejestrowanych zdarzeń w historii dla tej rezerwacji.</p>
+    {% endif %}
+  </section>
+{% endblock %}

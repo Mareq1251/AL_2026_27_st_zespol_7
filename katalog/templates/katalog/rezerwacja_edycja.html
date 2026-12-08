@@ -1,0 +1,59 @@
+{% extends "katalog/base.html" %}
+
+{% block title %}Edycja rezerwacji #{{ rezerwacja.id }} — UniBook{% endblock %}
+
+{% block content %}
+  <div class="card card-narrow">
+    <div class="page-header">
+      <div>
+        <h1>Edycja rezerwacji #{{ rezerwacja.id }}</h1>
+        <p class="page-lead">
+          Aktualnie zapisany zasób: <strong>{{ rezerwacja.zasob.nazwa }}</strong>
+          ({{ rezerwacja.poczatek|date:"d.m.Y H:i" }} – {{ rezerwacja.koniec|date:"d.m.Y H:i" }}),
+          status: <span class="badge badge-{{ rezerwacja.status }}">{{ rezerwacja.get_status_display }}</span>.
+        </p>
+      </div>
+    </div>
+
+    {% if rezerwacja.status == 'ZATWIERDZONA' %}
+      <div class="alert alert-warning" role="note">
+        <strong>Uwaga:</strong> ta rezerwacja jest już zatwierdzona. Zmiana terminu lub zasobu spowoduje
+        ponowne skierowanie zgłoszenia do akceptacji administratora (status wróci na <strong>Oczekująca</strong>).
+        W razie kolizji terminu dotychczasowa zatwierdzona rezerwacja pozostanie bez zmian.
+      </div>
+    {% endif %}
+
+    {% if form.non_field_errors %}
+      <div class="alert alert-error" role="alert">
+        {% for error in form.non_field_errors %}
+          <div>{{ error }}</div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <form method="post" id="form-edycja-rezerwacji" novalidate>
+      {% csrf_token %}
+      {% for field in form %}
+        <div class="form-field">
+          <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.help_text %}
+            <div class="field-help">{{ field.help_text }}</div>
+          {% endif %}
+          {% if field.errors %}
+            <ul class="field-errors" role="alert">
+              {% for error in field.errors %}
+                <li>{{ error }}</li>
+              {% endfor %}
+            </ul>
+          {% endif %}
+        </div>
+      {% endfor %}
+
+      <div class="form-actions">
+        <button type="submit" class="btn btn-primary" id="btn-zapisz-edycje">Zapisz zmiany</button>
+        <a class="btn btn-secondary" href="{% url 'szczegoly_rezerwacji' rezerwacja.id %}">Anuluj edycję</a>
+      </div>
+    </form>
+  </div>
+{% endblock %}

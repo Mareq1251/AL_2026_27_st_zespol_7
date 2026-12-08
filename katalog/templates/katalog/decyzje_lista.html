@@ -1,0 +1,137 @@
+{% extends "katalog/base.html" %}
+
+{% block title %}Decyzje administratora — UniBook{% endblock %}
+
+{% block content %}
+  <div class="page-header">
+    <div>
+      <h1>Decyzje administratora</h1>
+      <p class="page-lead">
+        Rozpatrywanie oczekujących zgłoszeń rezerwacyjnych. Każda decyzja zapisuje wykonawcę oraz czas po stronie serwera.
+      </p>
+    </div>
+  </div>
+
+  {% if na_nieaktywnych_zasobach %}
+    <div class="alert alert-warning" role="alert">
+      <strong>Uwaga (dezaktywowane zasoby):</strong> wykryto {{ na_nieaktywnych_zasobach|length }}
+      przyszłych zgłoszeń powiązanych z wyłączonymi zasobami — wymagają weryfikacji lub odrzucenia z uzasadnieniem:
+      <ul style="margin: 0.45rem 0 0; padding-left: 1.25rem;">
+        {% for rez in na_nieaktywnych_zasobach %}
+          <li>
+            <a href="{% url 'szczegoly_decyzji' rez.id %}">
+              #{{ rez.id }} — {{ rez.zasob.nazwa }} ({{ rez.poczatek|date:"d.m.Y H:i" }}–{{ rez.koniec|date:"d.m.Y H:i" }},
+              status: {{ rez.get_status_display }}, autor: {{ rez.uzytkownik.username }})
+            </a>
+          </li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  <section class="card" aria-labelledby="naglowek-oczekujacych">
+    <h2 id="naglowek-oczekujacych">Zgłoszenia oczekujące na decyzję ({{ oczekujace|length }})</h2>
+
+    {% if oczekujace %}
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Zasób</th>
+              <th>Zgłaszający</th>
+              <th>Termin</th>
+              <th>Cel</th>
+              <th>Rozpatrzenie</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for rez in oczekujace %}
+              <tr>
+                <td>#{{ rez.id }}</td>
+                <td>
+                  <strong>{{ rez.zasob.nazwa }}</strong><br>
+                  <span style="font-size: 0.84rem; color: var(--text-muted);">
+                    {{ rez.zasob.get_typ_display }} • {{ rez.zasob.lokalizacja }}
+                  </span>
+                  {% if not rez.zasob.aktywny %}
+                    <div style="margin-top: 0.25rem;">
+                      <span class="badge badge-danger">Zasób nieaktywny</span>
+                    </div>
+                  {% endif %}
+                </td>
+                <td>
+                  {{ rez.uzytkownik.get_full_name|default:rez.uzytkownik.username }}<br>
+                  <span style="font-size: 0.84rem; color: var(--text-muted);">{{ rez.uzytkownik.username }}</span>
+                </td>
+                <td>
+                  {{ rez.poczatek|date:"d.m.Y H:i" }}<br>
+                  do {{ rez.koniec|date:"d.m.Y H:i" }}
+                </td>
+                <td>{{ rez.cel|truncatechars:85 }}</td>
+                <td>
+                  <div class="actions-cell">
+                    <a class="btn btn-primary btn-sm" href="{% url 'szczegoly_decyzji' rez.id %}">Podgląd i decyzja</a>
+                    {% if rez.zasob.aktywny %}
+                      <form method="post" action="{% url 'zatwierdz_rezerwacje' rez.id %}">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-success btn-sm">Zatwierdź</button>
+                      </form>
+                    {% endif %}
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="empty-state">
+        <p>Brak oczekujących zgłoszeń do rozpatrzenia.</p>
+      </div>
+    {% endif %}
+  </section>
+
+  <section class="card" aria-labelledby="naglowek-rozpatrzonych">
+    <h2 id="naglowek-rozpatrzonych">Ostatnio rozpatrzone zgłoszenia</h2>
+    {% if ostatnio_rozpatrzone %}
+      <div class="table-wrap">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>Zasób</th>
+              <th>Zgłaszający</th>
+              <th>Termin</th>
+              <th>Status</th>
+              <th>Decydent i data</th>
+              <th>Szczegóły</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for rez in ostatnio_rozpatrzone %}
+              <tr>
+                <td>#{{ rez.id }}</td>
+                <td>{{ rez.zasob.nazwa }}</td>
+                <td>{{ rez.uzytkownik.username }}</td>
+                <td>{{ rez.poczatek|date:"d.m.Y H:i" }} – {{ rez.koniec|date:"d.m.Y H:i" }}</td>
+                <td><span class="badge badge-{{ rez.status }}">{{ rez.get_status_display }}</span></td>
+                <td>
+                  {% if rez.decydent %}{{ rez.decydent.username }}{% else %}—{% endif %}<br>
+                  <span style="font-size: 0.83rem; color: var(--text-muted);">
+                    {{ rez.data_decyzji|date:"d.m.Y H:i" }}
+                  </span>
+                </td>
+                <td>
+                  <a class="btn btn-secondary btn-sm" href="{% url 'szczegoly_decyzji' rez.id %}">Podgląd</a>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p style="margin: 0; color: var(--text-muted);">Brak wcześniejszych decyzji w systemie.</p>
+    {% endif %}
+  </section>
+{% endblock %}
