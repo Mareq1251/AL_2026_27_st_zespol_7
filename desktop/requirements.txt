@@ -1,0 +1,5 @@
+# Klient desktopowy UniBook (Python 3.12 zalecany, Windows 10/11)
+PyQt6>=6.6,<7
+requests>=2.31,<3
+# Baza stref czasowych dla zoneinfo na Windows (Europe/Warsaw)
+tzdata>=2024.1

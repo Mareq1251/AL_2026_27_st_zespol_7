@@ -137,3 +137,8 @@ docker compose exec web python manage.py test -v 2
 ```
 
 Szczegółowy opis modułu webowego oraz kontrakt funkcji przekazanych do integracji z API znajdują się w pliku `kontekst/DOKUMENTACJA_WEB_PAULA.md`.
+
+## REST API i klient desktopowy PyQt6
+
+- **REST API (`/api/v1/`):** dokumentacja endpointów, uwierzytelniania tokenowego i ról znajduje się w `kontekst/KONTRAKT_API.md` oraz `kontekst/DOKUMENTACJA_API_MATEUSZ_D.md` (Swagger UI pod `http://127.0.0.1:8000/api/v1/docs/`).
+- **Klient desktopowy (`desktop/`):** aplikacja PyQt6 dla obsługi wydań i zwrotów sprzętu uruchamiana osobno na Windows (`desktop/README.md`). Klient jest zgodny z kontraktem `/api/v1/` (logowanie tokenem, lista zatwierdzonych rezerwacji sprzętu, historia) oraz zawiera pomocniczy serwer demonstracyjny `desktop/mock_api` do prezentacji pełnego cyklu wydania i zwrotu do czasu scalenia modułu wypożyczeń.

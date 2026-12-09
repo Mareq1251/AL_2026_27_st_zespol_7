@@ -228,9 +228,16 @@ Materiały uzupełniające: [Opis modułu i wymagania](./03_MATEUSZ_DREWNOWSKI_A
 
 ## Mikołaj Malinowski — aplikacja desktopowa PyQt
 
-**Stan początkowy:** Do zrobienia.
+**Stan aktualny:** Do sprawdzenia (klient PyQt6 w katalogu `desktop/` zintegrowany z kontraktem `/api/v1/` z modułu Mateusza Drewnowskiego w zakresie logowania tokenem, ról, listy zatwierdzonych rezerwacji sprzętu i historii; pełny cykl fizycznego wydania i zwrotu na rzeczywistym backendzie czeka na scalenie modułu wypożyczeń Mateusza Perkowskiego — do tego czasu dostępny jest także wyraźnie oznaczony `desktop/mock_api`).
 
 **Proponowana gałąź:** `feature/desktop`
+
+| Zadanie | Status | Uwagi |
+|---|---|---|
+| MM-01 | Do sprawdzenia | Struktura `desktop/` (PyQt6 + `requests`), osobne `.venv` poza kontenerami backendu |
+| MM-02 – MM-08 | Do sprawdzenia | Kod dopasowany do rzeczywistego kontraktu `/api/v1/` (`kontekst/KONTRAKT_API.md`); operacje zapisu wypożyczeń na backendzie czekają na scalenie modułu MP |
+| MM-09 | W trakcie | Testy automatyczne klienta (`pytest`) oraz zgodności modeli z kontraktem DRF; końcowy odbiór pełnego wydania/zwrotu wymaga scalenia modułu MP |
+| MM-10 | W trakcie | Instrukcja uruchomienia na Windows w `desktop/README.md` oraz opis mapowania API w `desktop/KONTRAKT_API_DESKTOP.md` |
 
 ### Materiały startowe
 
