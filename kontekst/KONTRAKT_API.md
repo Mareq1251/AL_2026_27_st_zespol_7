@@ -178,7 +178,7 @@ Dla błędów walidacji pól słownik `bledy_pol` mapuje nazwę pola na listę k
 
 #### `POST /api/v1/auth/logout/`
 - **Dostęp:** zalogowany użytkownik.
-- **Działanie:** usuwa token użytkownika z tabeli `authtoken_token` oraz wylogowuje sesję, jeśli żądanie przyszło z sesji webowej.
+- **Działanie:** przy uwierzytelnieniu tokenem usuwa bieżący token z tabeli `authtoken_token` bez naruszania sesji przeglądarki; przy uwierzytelnieniu sesją Django (`SessionAuthentication`) zamyka sesję webową.
 - **Odpowiedź:** `204 No Content`.
 
 #### `GET /api/v1/auth/me/`
@@ -198,7 +198,7 @@ Dla błędów walidacji pól słownik `bledy_pol` mapuje nazwę pola na listę k
   - `fraza`: fragment nazwy, opisu lub pól szczegółowych zasobu
   - `stan_aktywnosci`: `aktywne` | `nieaktywne` | `wszystkie` (parametr działa wyłącznie dla administratora; pozostali użytkownicy widzą wyłącznie aktywne zasoby)
   - `dostepny_od`, `dostepny_do`: daty ISO 8601 ze strefą czasową (należy podać obie jednocześnie, `dostepny_od < dostepny_do`)
-  - `tylko_wolne`: `true` | `false`
+  - `tylko_wolne`: `true` | `false` (dla `true` wymagane jest jednoczesne podanie `dostepny_od` i `dostepny_do`)
   - `ordering`: `nazwa`, `-nazwa`, `lokalizacja`, `-lokalizacja`, `typ`, `-typ`
   - `page`, `page_size`
 - **Przykład elementu w `results`:**
@@ -495,7 +495,7 @@ Dla błędów walidacji pól słownik `bledy_pol` mapuje nazwę pola na listę k
 
 ### 4.6. Specyfikacja OpenAPI (`MD-08`)
 
-- `GET /api/v1/schema/` — wygenerowany schemat OpenAPI 3.0 z rzeczywistych widoków i serializerów (`drf-spectacular`).
+- `GET /api/v1/schema/` — wygenerowany schemat OpenAPI 3.1 z rzeczywistych widoków i serializerów (`drf-spectacular`).
 - `GET /api/v1/docs/` — interaktywna dokumentacja Swagger UI dostępna w środowisku lokalnym.
 - Statyczna kopia schematu jest przechowywana w repozytorium w pliku `kontekst/openapi.yaml`.
 

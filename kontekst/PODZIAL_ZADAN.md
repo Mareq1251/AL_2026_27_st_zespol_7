@@ -166,7 +166,7 @@ Materiały uzupełniające: [Opis modułu i wymagania](./02_MATEUSZ_PERKOWSKI_WY
 
 ## Mateusz Drewnowski — API, uwierzytelnianie i kontrola dostępu
 
-**Stan aktualny:** Do sprawdzenia (kontrakt `/api/v1/`, konfiguracja DRF i `drf-spectacular`, uwierzytelnianie tokenowe/sesyjne, katalog, rezerwacje, decyzje, lista obsługi, historia, OpenAPI oraz 15 testów API na PostgreSQL wykonane na gałęzi `feature/api`; operacje fizycznego wydania, zwrotu i listy wypożyczeń czekają na scalenie modułu Mateusza Perkowskiego i są zabezpieczone adapterem `501`).
+**Stan aktualny:** Do sprawdzenia (kontrakt `/api/v1/`, konfiguracja DRF i `drf-spectacular`, uwierzytelnianie tokenowe/sesyjne, katalog, rezerwacje, decyzje, lista obsługi, historia, OpenAPI oraz 17 testów API na PostgreSQL wykonane na gałęzi `feature/api`; operacje fizycznego wydania, zwrotu i listy wypożyczeń czekają na scalenie modułu Mateusza Perkowskiego i są zabezpieczone adapterem `501`).
 
 **Proponowana gałąź:** `feature/api`
 
@@ -208,7 +208,7 @@ Materiały uzupełniające: [Opis modułu i wymagania](./02_MATEUSZ_PERKOWSKI_WY
 
 - [x] **MD-08 — OpenAPI i przykłady.** Wygenerowano i zwalidowano specyfikację `kontekst/openapi.yaml` (0 błędów, 0 ostrzeżeń) spójną z rzeczywistymi endpointami oraz udostępniono `/api/v1/schema/` i `/api/v1/docs/`. Operacje oczekujące na moduł wypożyczeń oznaczono jawnie jako `501`.
 
-- [x] **MD-09 — Testy.** Wykonano 15 testów automatycznych API (`api/tests.py`, w tym test współbieżności `TransactionTestCase` na PostgreSQL) oraz potwierdzono brak regresji wszystkich 33 testów webowych (`katalog/tests.py`) — łącznie 48 testów OK.
+- [x] **MD-09 — Testy.** Wykonano 17 testów automatycznych API (`api/tests.py`, w tym 2 testy współbieżności `TransactionTestCase` na PostgreSQL) oraz potwierdzono brak regresji wszystkich 33 testów webowych (`katalog/tests.py`) — łącznie 50 testów OK.
 
 - [x] **MD-10 — Dokumentacja i przekazanie modułu.** Przygotowano `kontekst/DOKUMENTACJA_API_MATEUSZ_D.md`, `kontekst/KONTRAKT_API.md` oraz `kontekst/openapi.yaml` wraz z instrukcją kont, ról i przykładami wywołań bez ujawniania haseł i tokenów.
 

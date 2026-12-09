@@ -122,6 +122,7 @@ SPECTACULAR_SETTINGS = {
         "katalog/roles.py oraz katalog/historia.py."
     ),
     "VERSION": "1.0.0",
+    "OAS_VERSION": "3.1.0",
     "SERVE_INCLUDE_SCHEMA": False,
     "COMPONENT_SPLIT_REQUEST": True,
 }

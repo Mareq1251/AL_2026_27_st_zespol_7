@@ -71,7 +71,7 @@ class RejestracjaAPISerializer(serializers.Serializer):
     username = serializers.CharField(max_length=150)
     first_name = serializers.CharField(max_length=150)
     last_name = serializers.CharField(max_length=150)
-    email = serializers.EmailField()
+    email = serializers.EmailField(max_length=254)
     password = serializers.CharField(write_only=True, trim_whitespace=False)
     password_confirm = serializers.CharField(write_only=True, trim_whitespace=False)
 
@@ -89,7 +89,7 @@ class RejestracjaAPISerializer(serializers.Serializer):
                     }
                 )
 
-        username = attrs["username"].strip()
+        username = User.normalize_username(attrs["username"].strip())
         first_name = attrs["first_name"].strip()
         last_name = attrs["last_name"].strip()
         email = attrs["email"].strip().lower()
@@ -97,6 +97,8 @@ class RejestracjaAPISerializer(serializers.Serializer):
         bledy = {}
         if not username:
             bledy["username"] = "Podaj nazwę użytkownika."
+        elif len(username) > 150:
+            bledy["username"] = "Nazwa użytkownika może mieć maksymalnie 150 znaków."
         elif User.objects.filter(username=username).exists():
             bledy["username"] = "Użytkownik o tej nazwie już istnieje."
 

@@ -1,3 +1,6 @@
+import random
+import time
+
 from django.core.exceptions import PermissionDenied
 from django.db import transaction
 from django.db.models import Exists, OuterRef
@@ -13,8 +16,10 @@ from katalog.historia import pobierz_historie_rezerwacji, zarejestruj_zdarzenie
 from katalog.models import Rezerwacja, Zasob, ZdarzenieHistorii
 from katalog.roles import czy_administrator, czy_obsluga
 from katalog.services import (
+    BladPrzejsciowyBazy,
     BladWalidacjiRezerwacji,
     anuluj_rezerwacje,
+    czy_blad_deadlock,
     edytuj_rezerwacje,
     filtruj_zasoby,
     odrzuc_rezerwacje,
@@ -24,7 +29,7 @@ from katalog.services import (
 )
 
 from .auth_serializers import BladOdpowiedzSerializer
-from .fields import parsuj_bool_query, parsuj_date_iso_query
+from .fields import parsuj_bool_query, parsuj_date_iso_query, parsuj_id_query
 from .pagination import UniBookPageNumberPagination, stronicowana_odpowiedz
 from .permissions import CzyAdministratorAPI, CzyAktywnyZalogowany
 from .serializers import (
@@ -80,6 +85,57 @@ def _paginuj_odpowiedz(request, queryset, serializer_cls, *, context=None):
     return paginator.get_paginated_response(serializer.data)
 
 
+def _wykonaj_patch_rezerwacji_atomowo(
+    *, rezerwacja_id, wykonawca, dane, max_prob=3, backoff_sekundy=0.03
+):
+    """
+    Odczytuje pominięte pola częściowego PATCH pod blokadą wiersza `select_for_update()`
+    w tej samej transakcji co `edytuj_rezerwacje`, eliminując nadpisanie zmian z równoczesnej
+    edycji oraz ponawiając całą transakcję przy zakleszczeniu PostgreSQL (40P01).
+    """
+    for proba in range(1, max_prob + 1):
+        try:
+            with transaction.atomic():
+                rezerwacja = get_object_or_404(
+                    Rezerwacja.objects.select_for_update(of=("self",)).select_related(
+                        "zasob", "uzytkownik"
+                    ),
+                    pk=rezerwacja_id,
+                )
+                if rezerwacja.uzytkownik_id != wykonawca.id:
+                    raise PermissionDenied(
+                        "Nie masz uprawnień do edycji cudzej rezerwacji."
+                    )
+
+                if "zasob_id" in dane:
+                    zasob_docelowy = Zasob.objects.filter(
+                        pk=dane["zasob_id"]
+                    ).first()
+                    if zasob_docelowy is None:
+                        raise BladWalidacjiRezerwacji(
+                            "Wybrany zasób nie istnieje.",
+                            bledy_pol={
+                                "zasob_id": "Nie znaleziono zasobu o podanym identyfikatorze."
+                            },
+                        )
+                else:
+                    zasob_docelowy = rezerwacja.zasob
+
+                return edytuj_rezerwacje(
+                    rezerwacja_id=rezerwacja.pk,
+                    wykonawca=wykonawca,
+                    zasob=zasob_docelowy,
+                    poczatek=dane.get("poczatek", rezerwacja.poczatek),
+                    koniec=dane.get("koniec", rezerwacja.koniec),
+                    cel=dane.get("cel", rezerwacja.cel),
+                )
+        except BladPrzejsciowyBazy as blad:
+            if not czy_blad_deadlock(blad) or proba >= max_prob:
+                raise
+            opoznienie = backoff_sekundy * proba + random.uniform(0.005, 0.025)
+            time.sleep(opoznienie)
+
+
 class ZasobyListaAPIView(APIView):
     """Katalog zasobów z filtrami, sprawdzaniem dostępności oraz dodawaniem zasobu przez administratora."""
 
@@ -113,6 +169,7 @@ class ZasobyListaAPIView(APIView):
             200: stronicowana_odpowiedz("ZasobyListaStrona", ZasobListaSerializer),
             400: BladOdpowiedzSerializer,
             401: BladOdpowiedzSerializer,
+            403: BladOdpowiedzSerializer,
         },
     )
     def get(self, request):
@@ -162,6 +219,13 @@ class ZasobyListaAPIView(APIView):
                 "Niepoprawna wartość logiczna parametru tylko_wolne.",
                 bledy_pol={"tylko_wolne": "Użyj wartości true lub false."},
             )
+        if tylko_wolne and not (dostepny_od and dostepny_do):
+            raise BladWalidacjiRezerwacji(
+                "Parametr tylko_wolne=true wymaga podania przedziału dostepny_od i dostepny_do.",
+                bledy_pol={
+                    "tylko_wolne": "Podaj jednocześnie parametry dostepny_od i dostepny_do."
+                },
+            )
 
         ordering = (request.query_params.get("ordering") or "").strip()
         if ordering and ordering not in DOZWOLONE_SORTOWANIE_ZASOBOW:
@@ -197,6 +261,7 @@ class ZasobyListaAPIView(APIView):
         responses={
             201: ZasobListaSerializer,
             400: BladOdpowiedzSerializer,
+            401: BladOdpowiedzSerializer,
             403: BladOdpowiedzSerializer,
         },
     )
@@ -234,6 +299,8 @@ class ZasobSzczegolyAPIView(APIView):
         summary="Szczegóły zasobu i nadchodzące zajęte przedziały",
         responses={
             200: ZasobSzczegolySerializer,
+            401: BladOdpowiedzSerializer,
+            403: BladOdpowiedzSerializer,
             404: BladOdpowiedzSerializer,
         },
     )
@@ -269,6 +336,7 @@ class ZasobSzczegolyAPIView(APIView):
         responses={
             200: ZasobZapisOdpowiedzSerializer,
             400: BladOdpowiedzSerializer,
+            401: BladOdpowiedzSerializer,
             403: BladOdpowiedzSerializer,
             404: BladOdpowiedzSerializer,
         },
@@ -339,6 +407,8 @@ class ZasobDostepnoscAPIView(APIView):
         responses={
             200: DostepnoscOdpowiedzSerializer,
             400: BladOdpowiedzSerializer,
+            401: BladOdpowiedzSerializer,
+            403: BladOdpowiedzSerializer,
             404: BladOdpowiedzSerializer,
         },
     )
@@ -430,6 +500,8 @@ class RezerwacjeListaAPIView(APIView):
         responses={
             200: stronicowana_odpowiedz("RezerwacjeListaStrona", RezerwacjaSerializer),
             400: BladOdpowiedzSerializer,
+            401: BladOdpowiedzSerializer,
+            403: BladOdpowiedzSerializer,
         },
     )
     def get(self, request):
@@ -450,14 +522,13 @@ class RezerwacjeListaAPIView(APIView):
         if not admin or tylko_moje:
             qs = qs.filter(uzytkownik=request.user)
         else:
-            uzytkownik_id = (request.query_params.get("uzytkownik_id") or "").strip()
-            if uzytkownik_id:
-                if not uzytkownik_id.isdigit():
-                    raise BladWalidacjiRezerwacji(
-                        "Niepoprawny identyfikator użytkownika.",
-                        bledy_pol={"uzytkownik_id": "Podaj poprawną liczbę całkowitą."},
-                    )
-                qs = qs.filter(uzytkownik_id=int(uzytkownik_id))
+            uzytkownik_id = parsuj_id_query(
+                request.query_params.get("uzytkownik_id"),
+                "uzytkownik_id",
+                "Niepoprawny identyfikator użytkownika.",
+            )
+            if uzytkownik_id is not None:
+                qs = qs.filter(uzytkownik_id=uzytkownik_id)
 
         wybrany_status = (request.query_params.get("status") or "").strip()
         if wybrany_status:
@@ -470,14 +541,13 @@ class RezerwacjeListaAPIView(APIView):
                 )
             qs = qs.filter(status=wybrany_status)
 
-        zasob_id = (request.query_params.get("zasob_id") or "").strip()
-        if zasob_id:
-            if not zasob_id.isdigit():
-                raise BladWalidacjiRezerwacji(
-                    "Niepoprawny identyfikator zasobu.",
-                    bledy_pol={"zasob_id": "Podaj poprawną liczbę całkowitą."},
-                )
-            qs = qs.filter(zasob_id=int(zasob_id))
+        zasob_id = parsuj_id_query(
+            request.query_params.get("zasob_id"),
+            "zasob_id",
+            "Niepoprawny identyfikator zasobu.",
+        )
+        if zasob_id is not None:
+            qs = qs.filter(zasob_id=zasob_id)
 
         od = parsuj_date_iso_query(request.query_params.get("od"), "od")
         do = parsuj_date_iso_query(request.query_params.get("do"), "do")
@@ -510,6 +580,8 @@ class RezerwacjeListaAPIView(APIView):
         responses={
             201: RezerwacjaSerializer,
             400: BladOdpowiedzSerializer,
+            401: BladOdpowiedzSerializer,
+            403: BladOdpowiedzSerializer,
             409: BladOdpowiedzSerializer,
             503: BladOdpowiedzSerializer,
         },
@@ -534,10 +606,6 @@ class RezerwacjeListaAPIView(APIView):
             koniec=serializer.validated_data["koniec"],
             cel=serializer.validated_data["cel"],
         )
-        utworzona = (
-            Rezerwacja.objects.select_related("zasob", "uzytkownik", "decydent")
-            .get(pk=utworzona.pk)
-        )
         return Response(
             RezerwacjaSerializer(utworzona, context={"request": request}).data,
             status=status.HTTP_201_CREATED,
@@ -554,6 +622,7 @@ class RezerwacjaSzczegolyAPIView(APIView):
         summary="Szczegóły rezerwacji",
         responses={
             200: RezerwacjaSerializer,
+            401: BladOdpowiedzSerializer,
             403: BladOdpowiedzSerializer,
             404: BladOdpowiedzSerializer,
         },
@@ -588,6 +657,7 @@ class RezerwacjaSzczegolyAPIView(APIView):
         responses={
             200: RezerwacjaEdycjaOdpowiedzSerializer,
             400: BladOdpowiedzSerializer,
+            401: BladOdpowiedzSerializer,
             403: BladOdpowiedzSerializer,
             404: BladOdpowiedzSerializer,
             409: BladOdpowiedzSerializer,
@@ -595,40 +665,21 @@ class RezerwacjaSzczegolyAPIView(APIView):
         },
     )
     def patch(self, request, rezerwacja_id):
-        rezerwacja = get_object_or_404(
-            Rezerwacja.objects.select_related("zasob", "uzytkownik", "decydent"),
+        istniejaca = get_object_or_404(
+            Rezerwacja.objects.only("id", "uzytkownik_id"),
             pk=rezerwacja_id,
         )
-        if rezerwacja.uzytkownik_id != request.user.id:
+        if istniejaca.uzytkownik_id != request.user.id:
             raise PermissionDenied("Nie masz uprawnień do edycji cudzej rezerwacji.")
 
         serializer = RezerwacjaEdycjaSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         dane = serializer.validated_data
 
-        if "zasob_id" in dane:
-            zasob_docelowy = Zasob.objects.filter(pk=dane["zasob_id"]).first()
-            if zasob_docelowy is None:
-                raise BladWalidacjiRezerwacji(
-                    "Wybrany zasób nie istnieje.",
-                    bledy_pol={
-                        "zasob_id": "Nie znaleziono zasobu o podanym identyfikatorze."
-                    },
-                )
-        else:
-            zasob_docelowy = rezerwacja.zasob
-
-        zaktualizowana, ponownie_do_akceptacji = edytuj_rezerwacje(
-            rezerwacja_id=rezerwacja.pk,
+        zaktualizowana, ponownie_do_akceptacji = _wykonaj_patch_rezerwacji_atomowo(
+            rezerwacja_id=rezerwacja_id,
             wykonawca=request.user,
-            zasob=zasob_docelowy,
-            poczatek=dane.get("poczatek", rezerwacja.poczatek),
-            koniec=dane.get("koniec", rezerwacja.koniec),
-            cel=dane.get("cel", rezerwacja.cel),
-        )
-        zaktualizowana = (
-            Rezerwacja.objects.select_related("zasob", "uzytkownik", "decydent")
-            .get(pk=zaktualizowana.pk)
+            dane=dane,
         )
         odpowiedz = RezerwacjaSerializer(
             zaktualizowana, context={"request": request}
@@ -648,6 +699,7 @@ class RezerwacjaAnulujAPIView(APIView):
         request=None,
         responses={
             200: RezerwacjaSerializer,
+            401: BladOdpowiedzSerializer,
             403: BladOdpowiedzSerializer,
             404: BladOdpowiedzSerializer,
             409: BladOdpowiedzSerializer,
@@ -659,10 +711,6 @@ class RezerwacjaAnulujAPIView(APIView):
         anulowana = anuluj_rezerwacje(
             rezerwacja_id=rezerwacja_id,
             wykonawca=request.user,
-        )
-        anulowana = (
-            Rezerwacja.objects.select_related("zasob", "uzytkownik", "decydent")
-            .get(pk=anulowana.pk)
         )
         return Response(
             RezerwacjaSerializer(anulowana, context={"request": request}).data,
@@ -682,6 +730,7 @@ class RezerwacjaHistoriaAPIView(APIView):
             200: stronicowana_odpowiedz(
                 "RezerwacjaHistoriaStrona", ZdarzenieHistoriiSerializer
             ),
+            401: BladOdpowiedzSerializer,
             403: BladOdpowiedzSerializer,
             404: BladOdpowiedzSerializer,
         },
@@ -720,6 +769,7 @@ class DecyzjeListaAPIView(APIView):
         responses={
             200: stronicowana_odpowiedz("DecyzjeListaStrona", RezerwacjaSerializer),
             400: BladOdpowiedzSerializer,
+            401: BladOdpowiedzSerializer,
             403: BladOdpowiedzSerializer,
         },
     )
@@ -739,37 +789,41 @@ class DecyzjeListaAPIView(APIView):
                 },
             )
 
+        surowy_status = (request.query_params.get("status") or "").strip()
+        if surowy_status and surowy_status != "wszystkie":
+            if surowy_status not in Rezerwacja.Status.values:
+                raise BladWalidacjiRezerwacji(
+                    "Niepoprawny filtr statusu.",
+                    bledy_pol={
+                        "status": (
+                            "Dozwolone: OCZEKUJACA, ZATWIERDZONA, "
+                            "ODRZUCONA, ANULOWANA lub wszystkie."
+                        )
+                    },
+                )
+
         if tylko_nieaktywne:
             qs = qs.filter(
                 zasob__aktywny=False,
-                status__in=Rezerwacja.STATUSY_BLOKUJACE,
                 koniec__gt=timezone.now(),
             )
+            if surowy_status:
+                if surowy_status != "wszystkie":
+                    qs = qs.filter(status=surowy_status)
+            else:
+                qs = qs.filter(status__in=Rezerwacja.STATUSY_BLOKUJACE)
         else:
-            wybrany_status = (
-                request.query_params.get("status") or Rezerwacja.Status.OCZEKUJACA
-            ).strip()
+            wybrany_status = surowy_status or Rezerwacja.Status.OCZEKUJACA
             if wybrany_status != "wszystkie":
-                if wybrany_status not in Rezerwacja.Status.values:
-                    raise BladWalidacjiRezerwacji(
-                        "Niepoprawny filtr statusu.",
-                        bledy_pol={
-                            "status": (
-                                "Dozwolone: OCZEKUJACA, ZATWIERDZONA, "
-                                "ODRZUCONA, ANULOWANA lub wszystkie."
-                            )
-                        },
-                    )
                 qs = qs.filter(status=wybrany_status)
 
-        zasob_id = (request.query_params.get("zasob_id") or "").strip()
-        if zasob_id:
-            if not zasob_id.isdigit():
-                raise BladWalidacjiRezerwacji(
-                    "Niepoprawny identyfikator zasobu.",
-                    bledy_pol={"zasob_id": "Podaj poprawną liczbę całkowitą."},
-                )
-            qs = qs.filter(zasob_id=int(zasob_id))
+        zasob_id = parsuj_id_query(
+            request.query_params.get("zasob_id"),
+            "zasob_id",
+            "Niepoprawny identyfikator zasobu.",
+        )
+        if zasob_id is not None:
+            qs = qs.filter(zasob_id=zasob_id)
 
         ordering = (request.query_params.get("ordering") or "poczatek").strip()
         if ordering not in DOZWOLONE_SORTOWANIE_REZERWACJI:
@@ -796,6 +850,7 @@ class RezerwacjaZatwierdzAPIView(APIView):
         responses={
             200: RezerwacjaSerializer,
             400: BladOdpowiedzSerializer,
+            401: BladOdpowiedzSerializer,
             403: BladOdpowiedzSerializer,
             404: BladOdpowiedzSerializer,
             409: BladOdpowiedzSerializer,
@@ -807,10 +862,6 @@ class RezerwacjaZatwierdzAPIView(APIView):
         zatwierdzona = zatwierdz_rezerwacje(
             rezerwacja_id=rezerwacja_id,
             wykonawca=request.user,
-        )
-        zatwierdzona = (
-            Rezerwacja.objects.select_related("zasob", "uzytkownik", "decydent")
-            .get(pk=zatwierdzona.pk)
         )
         return Response(
             RezerwacjaSerializer(zatwierdzona, context={"request": request}).data,
@@ -830,6 +881,7 @@ class RezerwacjaOdrzucAPIView(APIView):
         responses={
             200: RezerwacjaSerializer,
             400: BladOdpowiedzSerializer,
+            401: BladOdpowiedzSerializer,
             403: BladOdpowiedzSerializer,
             404: BladOdpowiedzSerializer,
             409: BladOdpowiedzSerializer,
@@ -845,10 +897,6 @@ class RezerwacjaOdrzucAPIView(APIView):
             rezerwacja_id=rezerwacja_id,
             wykonawca=request.user,
             uzasadnienie=serializer.validated_data["uzasadnienie"],
-        )
-        odrzucona = (
-            Rezerwacja.objects.select_related("zasob", "uzytkownik", "decydent")
-            .get(pk=odrzucona.pk)
         )
         return Response(
             RezerwacjaSerializer(odrzucona, context={"request": request}).data,

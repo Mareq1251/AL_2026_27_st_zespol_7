@@ -9,7 +9,10 @@ from katalog.services import (
     czy_rezerwacja_wydana,
 )
 
-from .auth_serializers import UzytkownikSkrotSerializer
+from .auth_serializers import (
+    ZABRONIONE_POLA_UPRAWNIEN,
+    UzytkownikSkrotSerializer,
+)
 from .fields import StrefowyDateTimeField
 
 ZABRONIONE_POLA_REZERWACJI = (
@@ -21,7 +24,7 @@ ZABRONIONE_POLA_REZERWACJI = (
     "data_decyzji",
     "uzasadnienie_odrzucenia",
     "utworzono",
-)
+) + ZABRONIONE_POLA_UPRAWNIEN
 
 
 def wyciagnij_szczegoly_zasobu(zasob):

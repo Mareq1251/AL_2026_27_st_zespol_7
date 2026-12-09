@@ -889,6 +889,170 @@ class ObslugaHistoriaAdapterIBledyAPITests(BazowyTestAPI):
         self.assertEqual(moje_web.status_code, 200)
         self.assertContains(moje_web, "Zatwierdzona")
 
+    def test_poprawki_coderabbit_daty_kalendarzowe_wylogowanie_filtry_i_naglowki(self):
+        # 1. Nieprawidłowa data kalendarzowa (2026-02-30) -> 400 zamiast 500 (body i query).
+        klient = _klient_z_tokenem(self.student)
+        zla_data_body = klient.post(
+            reverse("api:rezerwacje_lista"),
+            {
+                "zasob_id": self.sprzet.pk,
+                "poczatek": "2026-02-30T10:00:00+01:00",
+                "koniec": "2026-02-30T11:00:00+01:00",
+                "cel": "Nieistniejąca data",
+            },
+            format="json",
+        )
+        self._sprawdz_format_bledu(zla_data_body, 400, "BLAD_WALIDACJI")
+
+        zla_data_query = klient.get(
+            reverse("api:zasoby_lista"),
+            {
+                "dostepny_od": "2026-02-30T10:00:00+01:00",
+                "dostepny_do": "2026-03-01T11:00:00+01:00",
+            },
+        )
+        self._sprawdz_format_bledu(zla_data_query, 400, "BLAD_WALIDACJI")
+
+        # 2. Wylogowanie tokenem nie zamyka aktywnej sesji przeglądarki.
+        klient_mieszany = APIClient()
+        self.assertTrue(
+            klient_mieszany.login(username=self.student.username, password=self.haslo)
+        )
+        token, _ = Token.objects.get_or_create(user=self.student)
+        klient_mieszany.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
+        self.assertEqual(
+            klient_mieszany.post(reverse("api:auth_logout")).status_code, 204
+        )
+        self.assertFalse(Token.objects.filter(pk=token.pk).exists())
+        klient_mieszany.credentials()
+        me_po_wylogowaniu_tokenem = klient_mieszany.get(reverse("api:auth_me"))
+        self.assertEqual(me_po_wylogowaniu_tokenem.status_code, 200)
+        self.assertEqual(
+            me_po_wylogowaniu_tokenem.headers.get("Cache-Control"), "no-store"
+        )
+
+        # 3. Normalizacja username NFKC (ﬁ -> fi) oraz max_length=254 emaila.
+        anon = APIClient()
+        rejestracja_ok = anon.post(
+            reverse("api:auth_rejestracja"),
+            {
+                "username": "filip_nfkc",
+                "first_name": "Filip",
+                "last_name": "Test",
+                "email": "filip@uczelnia.pl",
+                "password": "BezpieczneHaslo2026!",
+                "password_confirm": "BezpieczneHaslo2026!",
+            },
+            format="json",
+        )
+        self.assertEqual(rejestracja_ok.status_code, 201)
+        duplikat_nfkc = anon.post(
+            reverse("api:auth_rejestracja"),
+            {
+                "username": "\ufb01lip_nfkc",
+                "first_name": "Filip",
+                "last_name": "Drugi",
+                "email": "filip2@uczelnia.pl",
+                "password": "BezpieczneHaslo2026!",
+                "password_confirm": "BezpieczneHaslo2026!",
+            },
+            format="json",
+        )
+        self._sprawdz_format_bledu(duplikat_nfkc, 400, "BLAD_WALIDACJI")
+        logowanie_nfkc = anon.post(
+            reverse("api:auth_login"),
+            {"username": "\ufb01lip_nfkc", "password": "BezpieczneHaslo2026!"},
+            format="json",
+        )
+        self.assertEqual(logowanie_nfkc.status_code, 200)
+        self.assertEqual(logowanie_nfkc.headers.get("Cache-Control"), "no-store")
+
+        za_dlugi_email = anon.post(
+            reverse("api:auth_rejestracja"),
+            {
+                "username": "dlugi_mail",
+                "first_name": "Jan",
+                "last_name": "Test",
+                "email": f"{'a' * 245}@uczelnia.pl",
+                "password": "BezpieczneHaslo2026!",
+                "password_confirm": "BezpieczneHaslo2026!",
+            },
+            format="json",
+        )
+        self._sprawdz_format_bledu(za_dlugi_email, 400, "BLAD_WALIDACJI")
+
+        # 4. tylko_wolne=true wymaga przedziału oraz filtry ID odrzucają znak '²' i 0.
+        klient_admin = _klient_z_tokenem(self.admin)
+        self._sprawdz_format_bledu(
+            klient_admin.get(reverse("api:zasoby_lista"), {"tylko_wolne": "true"}),
+            400,
+            "BLAD_WALIDACJI",
+        )
+        self._sprawdz_format_bledu(
+            klient_admin.get(reverse("api:rezerwacje_lista"), {"zasob_id": "²"}),
+            400,
+            "BLAD_WALIDACJI",
+        )
+        self._sprawdz_format_bledu(
+            klient_admin.get(reverse("api:rezerwacje_lista"), {"uzytkownik_id": "0"}),
+            400,
+            "BLAD_WALIDACJI",
+        )
+        self._sprawdz_format_bledu(
+            klient_admin.get(reverse("api:wypozyczenia_lista"), {"zasob_id": "²"}),
+            400,
+            "BLAD_WALIDACJI",
+        )
+
+        # 5. Decyzje z tylko_nieaktywne_zasoby=true uwzględniają jawny filtr status.
+        start, koniec = _przyszly_termin(dni=13, godzina_start=10, dlugosc_godzin=2)
+        rez_oczek = utworz_rezerwacje(
+            uzytkownik=self.student,
+            zasob=self.sprzet,
+            poczatek=start,
+            koniec=koniec,
+            cel="Oczekująca przed dezaktywacją",
+        )
+        rez_zatw = utworz_rezerwacje(
+            uzytkownik=self.student2,
+            zasob=self.sprzet,
+            poczatek=start + timedelta(hours=3),
+            koniec=koniec + timedelta(hours=3),
+            cel="Zatwierdzona przed dezaktywacją",
+        )
+        zatwierdz_rezerwacje(rezerwacja_id=rez_zatw.pk, wykonawca=self.admin)
+        self.sprzet.aktywny = False
+        self.sprzet.save(update_fields=["aktywny"])
+
+        tylko_zatw = klient_admin.get(
+            reverse("api:decyzje_lista"),
+            {"tylko_nieaktywne_zasoby": "true", "status": "ZATWIERDZONA"},
+        )
+        self.assertEqual(tylko_zatw.status_code, 200)
+        wyniki_ids = [r["id"] for r in tylko_zatw.json()["results"]]
+        self.assertEqual(wyniki_ids, [rez_zatw.pk])
+        self.assertNotIn(rez_oczek.pk, wyniki_ids)
+
+        # 6. Pola uprzywilejowane w zapisie rezerwacji (rola, is_staff) są odrzucane.
+        self.sprzet.aktywny = True
+        self.sprzet.save(update_fields=["aktywny"])
+        klient_s1 = _klient_z_tokenem(self.student)
+        odp_uprz = klient_s1.post(
+            reverse("api:rezerwacje_lista"),
+            {
+                "zasob_id": self.sprzet.pk,
+                "poczatek": (start + timedelta(days=1)).isoformat(),
+                "koniec": (koniec + timedelta(days=1)).isoformat(),
+                "cel": "Test pól uprzywilejowanych",
+                "rola": "administrator",
+                "is_staff": True,
+            },
+            format="json",
+        )
+        bledy_uprz = self._sprawdz_format_bledu(odp_uprz, 400, "BLAD_WALIDACJI")
+        self.assertIn("rola", bledy_uprz["bledy_pol"])
+        self.assertIn("is_staff", bledy_uprz["bledy_pol"])
+
 
 class WspolbieznoscAPIPostgresTests(TransactionTestCase):
     def setUp(self):
@@ -955,3 +1119,56 @@ class WspolbieznoscAPIPostgresTests(TransactionTestCase):
             ).count(),
             1,
         )
+
+    def test_dwa_rownoczesne_czesciowe_patch_nie_nadpisuja_sie_nawzajem(self):
+        start, koniec = _przyszly_termin(dni=14, godzina_start=10, dlugosc_godzin=2)
+        nowy_start = start + timedelta(hours=3)
+        nowy_koniec = koniec + timedelta(hours=3)
+        rezerwacja = utworz_rezerwacje(
+            uzytkownik=self.student1,
+            zasob=self.sprzet,
+            poczatek=start,
+            koniec=koniec,
+            cel="Cel początkowy",
+        )
+        token1, _ = Token.objects.get_or_create(user=self.student1)
+        bariera = Barrier(2)
+        statusy = []
+
+        def _patchuj(payload):
+            connections.close_all()
+            try:
+                klient = APIClient()
+                klient.credentials(HTTP_AUTHORIZATION=f"Token {token1.key}")
+                bariera.wait(timeout=5)
+                odp = klient.patch(
+                    reverse("api:rezerwacja_szczegoly", args=[rezerwacja.pk]),
+                    payload,
+                    format="json",
+                )
+                statusy.append(odp.status_code)
+            finally:
+                connections.close_all()
+
+        watki = [
+            Thread(target=_patchuj, args=({"cel": "Nowy cel po równoczesnym PATCH"},)),
+            Thread(
+                target=_patchuj,
+                args=(
+                    {
+                        "poczatek": nowy_start.isoformat(),
+                        "koniec": nowy_koniec.isoformat(),
+                    },
+                ),
+            ),
+        ]
+        for w in watki:
+            w.start()
+        for w in watki:
+            w.join(timeout=15)
+
+        self.assertEqual(statusy, [200, 200])
+        rezerwacja.refresh_from_db()
+        self.assertEqual(rezerwacja.cel, "Nowy cel po równoczesnym PATCH")
+        self.assertEqual(rezerwacja.poczatek, nowy_start)
+        self.assertEqual(rezerwacja.koniec, nowy_koniec)

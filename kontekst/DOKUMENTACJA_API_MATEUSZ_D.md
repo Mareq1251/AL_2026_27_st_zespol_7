@@ -30,9 +30,9 @@ Moduł API działa w tym samym projekcie Django i na tej samej bazie PostgreSQL 
 - `api/serializers.py`, `api/views.py` — zasoby, dostępność, zarządzanie zasobami przez administratora, rezerwacje i decyzje.
 - `api/obsluga_views.py`, `api/wypozyczenia_adapter.py` — aktywne endpointy `/obsluga/rezerwacje/` i `/historia/` oraz adapter pod moduł wypożyczeń Mateusza Perkowskiego.
 - `api/urls.py` — pełny routing `/api/v1/` wraz z `/api/v1/schema/` i `/api/v1/docs/`.
-- `api/tests.py` — zestaw 15 testów automatycznych na PostgreSQL.
+- `api/tests.py` — zestaw 17 testów automatycznych na PostgreSQL.
 - `kontekst/KONTRAKT_API.md` — pełny kontrakt HTTP/JSON dla zespołu i aplikacji desktopowej PyQt.
-- `kontekst/openapi.yaml` — wygenerowana i zwalidowana specyfikacja OpenAPI 3.0.3.
+- `kontekst/openapi.yaml` — wygenerowana i zwalidowana specyfikacja OpenAPI 3.1.0.
 
 ---
 
@@ -146,13 +146,13 @@ Wykonano pełny zestaw testów w kontenerze Docker na bazie **PostgreSQL 16**:
 
 - `docker compose exec -T web python manage.py check` — `System check identified no issues (0 silenced).`
 - `docker compose exec -T web python manage.py spectacular --validate --file kontekst/openapi.yaml` — `0 errors`, `0 warnings`.
-- `docker compose exec -T web python manage.py test -v 2` — **`Ran 48 tests in 49.509s — OK`**:
-  - **15 testów modułu API (`api/tests.py`):**
+- `docker compose exec -T web python manage.py test -v 2` — **`Ran 50 tests in 55.993s — OK`**:
+  - **17 testów modułu API (`api/tests.py`):**
     - `UwierzytelnianieIRoleAPITests` (5 testów): odmowa `401` bez logowania w jednolitym formacie, rejestracja z rolą `student` i blokada próby podniesienia uprawnień, logowanie, blokada nieaktywnego konta `403`, unieważnienie tokenu przy wylogowaniu, brak uprawnień administratora dla samego `is_staff=True`, kompatybilność z `SessionAuthentication`.
     - `KatalogIDostepnoscAPITests` (3 testy): filtry, paginacja i ukrywanie zasobów nieaktywnych, brak wycieku danych osobowych w szczegółach zasobu i sprawdzanie sąsiadujących przedziałów oraz odrzucenie dat naiwnych, zarządzanie zasobami `POST`/`PATCH` przez administratora z ostrzeżeniem o przyszłych rezerwacjach przy dezaktywacji.
     - `RezerwacjeIDecyzjeAPITests` (3 testy): odrzucanie niezaufanych pól `uzytkownik_id` i `status`, walidacja dat i kolizji `409`, ochrona cudzego ID i brak wycieku na listach, rollback nieudanej edycji i ponowne zatwierdzanie po zmianie terminu, anulowanie oraz decyzje administratora z uzasadnieniem i ochroną przed duplikacją.
-    - `ObslugaHistoriaAdapterIBledyAPITests` (3 testy): widoczność wyłącznie zatwierdzonego sprzętu dla obsługi, filtrowanie historii według roli, walidacja i kontrolowane `501` na adapterze wypożyczeń, obsługa `503` po `40P01`, ukrywanie tracebacków i SQL przy `500`, dostępność `/schema/` i `/docs/`, pełny scenariusz integracji dwóch klientów (web + API).
-    - `WspolbieznoscAPIPostgresTests` (1 test `TransactionTestCase`): dwa równoczesne żądania `POST /api/v1/rezerwacje/` z osobnych wątków i połączeń PostgreSQL kończą się dokładnie jednym `201` i jednym `409 KOLIZJA_TERMINU` oraz pojedynczym wpisem w historii.
+    - `ObslugaHistoriaAdapterIBledyAPITests` (4 testy): widoczność wyłącznie zatwierdzonego sprzętu dla obsługi, filtrowanie historii według roli, walidacja i kontrolowane `501` na adapterze wypożyczeń, obsługa `503` po `40P01`, ukrywanie tracebacków i SQL przy `500`, dostępność `/schema/` i `/docs/`, pełny scenariusz integracji dwóch klientów (web + API) oraz regresja poprawek walidacji (nieprawidłowe daty kalendarzowe, `Cache-Control: no-store`, normalizacja NFKC loginu, wylogowanie tokenem bez czyszczenia sesji, parser ID i jawny status przy `tylko_nieaktywne_zasoby`).
+    - `WspolbieznoscAPIPostgresTests` (2 testy `TransactionTestCase`): dwa równoczesne żądania `POST /api/v1/rezerwacje/` z osobnych wątków i połączeń PostgreSQL (`201` + `409 KOLIZJA_TERMINU`, pojedynczy wpis historii) oraz dwa równoczesne częściowe żądania `PATCH` na tej samej rezerwacji bez wzajemnego nadpisywania pól.
   - **33 testy modułu webowego (`katalog/tests.py`):** brak regresji logowania, katalogu, rezerwacji, decyzji i obsługi `40P01`.
 
 ---

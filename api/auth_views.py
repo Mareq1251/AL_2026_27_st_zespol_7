@@ -2,6 +2,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth import logout as django_logout
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
+from rest_framework.authentication import SessionAuthentication
 from rest_framework.authtoken.models import Token
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -66,7 +67,9 @@ class LogowanieAPIView(APIView):
         serializer = LogowanieAPISerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        username = serializer.validated_data["username"].strip()
+        username = User.normalize_username(
+            serializer.validated_data["username"].strip()
+        )
         password = serializer.validated_data["password"]
 
         uzytkownik = User.objects.filter(username=username).first()
@@ -85,17 +88,21 @@ class LogowanieAPIView(APIView):
                 "uzytkownik": ProfilUzytkownikaSerializer(uzytkownik).data,
             },
             status=status.HTTP_200_OK,
+            headers={"Cache-Control": "no-store"},
         )
 
 
 class WylogowanieAPIView(APIView):
-    """Unieważnia token DRF po stronie serwera oraz wylogowuje sesję webową (MD-02, F01)."""
+    """
+    Unieważnia token DRF przy wylogowaniu tokenem albo zamyka sesję Django
+    przy uwierzytelnieniu przez SessionAuthentication (MD-02, F01).
+    """
 
     permission_classes = [CzyAktywnyZalogowany]
 
     @extend_schema(
         tags=["Uwierzytelnianie"],
-        summary="Wylogowanie i unieważnienie tokenu",
+        summary="Wylogowanie i unieważnienie poświadczeń",
         request=None,
         responses={
             204: None,
@@ -104,9 +111,12 @@ class WylogowanieAPIView(APIView):
         },
     )
     def post(self, request):
-        Token.objects.filter(user=request.user).delete()
-        if hasattr(request, "_request") and request._request.user.is_authenticated:
+        if isinstance(request.auth, Token):
+            Token.objects.filter(pk=request.auth.pk).delete()
+        elif isinstance(request.successful_authenticator, SessionAuthentication):
             django_logout(request._request)
+        else:
+            Token.objects.filter(user=request.user).delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -128,4 +138,5 @@ class ProfilMeAPIView(APIView):
         return Response(
             ProfilUzytkownikaSerializer(request.user).data,
             status=status.HTTP_200_OK,
+            headers={"Cache-Control": "no-store"},
         )

@@ -48,7 +48,14 @@ def wykonaj_wydanie_sprzetu(
     )
 
 
-def pobierz_liste_wypozyczen(*, uzytkownik, stan="wszystkie"):
+def pobierz_liste_wypozyczen(
+    *,
+    uzytkownik,
+    stan="wszystkie",
+    zasob_id=None,
+    rezerwacja_id=None,
+    fraza="",
+):
     """
     Punkt podpięcia odczytu listy wypożyczeń (otwarte, opóźnione, zwrócone).
     Przed scaleniem modułu wypożyczeń zawsze zgłasza kontrolowany błąd 501.

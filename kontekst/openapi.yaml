@@ -1,4 +1,4 @@
-openapi: 3.0.3
+openapi: 3.1.0
 info:
   title: UniBook REST API
   version: 1.0.0
@@ -55,9 +55,10 @@ paths:
   /api/v1/auth/logout/:
     post:
       operationId: auth_logout_create
-      description: Unieważnia token DRF po stronie serwera oraz wylogowuje sesję webową
-        (MD-02, F01).
-      summary: Wylogowanie i unieważnienie tokenu
+      description: |-
+        Unieważnia token DRF przy wylogowaniu tokenem albo zamyka sesję Django
+        przy uwierzytelnieniu przez SessionAuthentication (MD-02, F01).
+      summary: Wylogowanie i unieważnienie poświadczeń
       tags:
       - Uwierzytelnianie
       security:
@@ -193,6 +194,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/BladOdpowiedz'
           description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
         '403':
           content:
             application/json:
@@ -262,6 +269,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/BladOdpowiedz'
           description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
   /api/v1/obsluga/rezerwacje/:
     get:
       operationId: obsluga_rezerwacje_retrieve
@@ -314,6 +333,12 @@ paths:
                 $ref: '#/components/schemas/ObslugaRezerwacjeStrona'
           description: ''
         '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '401':
           content:
             application/json:
               schema:
@@ -389,6 +414,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/BladOdpowiedz'
           description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
     post:
       operationId: rezerwacje_create
       description: Lista rezerwacji filtrowana według uprawnień oraz tworzenie nowej
@@ -419,6 +456,18 @@ paths:
                 $ref: '#/components/schemas/Rezerwacja'
           description: ''
         '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '403':
           content:
             application/json:
               schema:
@@ -459,6 +508,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Rezerwacja'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
           description: ''
         '403':
           content:
@@ -512,6 +567,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/BladOdpowiedz'
           description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
         '403':
           content:
             application/json:
@@ -558,6 +619,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Rezerwacja'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
           description: ''
         '403':
           content:
@@ -606,6 +673,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/RezerwacjaHistoriaStrona'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
           description: ''
         '403':
           content:
@@ -656,6 +729,12 @@ paths:
                 $ref: '#/components/schemas/Rezerwacja'
           description: ''
         '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '401':
           content:
             application/json:
               schema:
@@ -728,6 +807,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/BladOdpowiedz'
           description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
         '403':
           content:
             application/json:
@@ -782,6 +867,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/BladOdpowiedz'
           description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
         '403':
           content:
             application/json:
@@ -814,6 +905,10 @@ paths:
       summary: Lista wypożyczeń (adapter — 501 przed scaleniem modułu wypożyczeń)
       parameters:
       - in: query
+        name: fraza
+        schema:
+          type: string
+      - in: query
         name: page
         schema:
           type: integer
@@ -822,10 +917,18 @@ paths:
         schema:
           type: integer
       - in: query
+        name: rezerwacja_id
+        schema:
+          type: integer
+      - in: query
         name: stan
         schema:
           type: string
         description: otwarte | opoznione | zwrocone | wszystkie
+      - in: query
+        name: zasob_id
+        schema:
+          type: integer
       tags:
       - Obsługa i wypożyczenia
       security:
@@ -845,6 +948,12 @@ paths:
                 $ref: '#/components/schemas/BladOdpowiedz'
           description: ''
         '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '403':
           content:
             application/json:
               schema:
@@ -942,6 +1051,12 @@ paths:
                 $ref: '#/components/schemas/WypozyczenieKontrakt'
           description: ''
         '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '401':
           content:
             application/json:
               schema:
@@ -1047,6 +1162,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/BladOdpowiedz'
           description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
     post:
       operationId: zasoby_create
       description: Katalog zasobów z filtrami, sprawdzaniem dostępności oraz dodawaniem
@@ -1082,6 +1203,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/BladOdpowiedz'
           description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
         '403':
           content:
             application/json:
@@ -1111,6 +1238,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ZasobSzczegoly'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
           description: ''
         '404':
           content:
@@ -1153,6 +1292,12 @@ paths:
                 $ref: '#/components/schemas/ZasobZapisOdpowiedz'
           description: ''
         '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '401':
           content:
             application/json:
               schema:
@@ -1212,6 +1357,18 @@ paths:
               schema:
                 $ref: '#/components/schemas/BladOdpowiedz'
           description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
         '404':
           content:
             application/json:
@@ -1243,13 +1400,15 @@ components:
         count:
           type: integer
         next:
-          type: string
+          type:
+          - string
+          - 'null'
           format: uri
-          nullable: true
         previous:
-          type: string
+          type:
+          - string
+          - 'null'
           format: uri
-          nullable: true
         results:
           type: array
           items:
@@ -1300,13 +1459,15 @@ components:
         count:
           type: integer
         next:
-          type: string
+          type:
+          - string
+          - 'null'
           format: uri
-          nullable: true
         previous:
-          type: string
+          type:
+          - string
+          - 'null'
           format: uri
-          nullable: true
         results:
           type: array
           items:
@@ -1346,13 +1507,15 @@ components:
         count:
           type: integer
         next:
-          type: string
+          type:
+          - string
+          - 'null'
           format: uri
-          nullable: true
         previous:
-          type: string
+          type:
+          - string
+          - 'null'
           format: uri
-          nullable: true
         results:
           type: array
           items:
@@ -1438,8 +1601,9 @@ components:
           readOnly: true
           title: Adres e-mail
         rola:
-          type: string
-          nullable: true
+          type:
+          - string
+          - 'null'
           readOnly: true
         rola_etykieta:
           type: string
@@ -1475,6 +1639,7 @@ components:
           type: string
           format: email
           minLength: 1
+          maxLength: 254
         password:
           type: string
           writeOnly: true
@@ -1525,15 +1690,16 @@ components:
           type: string
           readOnly: true
         decydent:
-          allOf:
+          oneOf:
           - $ref: '#/components/schemas/UzytkownikSkrot'
+          - type: 'null'
           readOnly: true
-          nullable: true
         data_decyzji:
-          type: string
+          type:
+          - string
+          - 'null'
           format: date-time
           readOnly: true
-          nullable: true
         uzasadnienie_odrzucenia:
           type: string
           readOnly: true
@@ -1597,15 +1763,16 @@ components:
           type: string
           readOnly: true
         decydent:
-          allOf:
+          oneOf:
           - $ref: '#/components/schemas/UzytkownikSkrot'
+          - type: 'null'
           readOnly: true
-          nullable: true
         data_decyzji:
-          type: string
+          type:
+          - string
+          - 'null'
           format: date-time
           readOnly: true
-          nullable: true
         uzasadnienie_odrzucenia:
           type: string
           readOnly: true
@@ -1644,13 +1811,15 @@ components:
         count:
           type: integer
         next:
-          type: string
+          type:
+          - string
+          - 'null'
           format: uri
-          nullable: true
         previous:
-          type: string
+          type:
+          - string
+          - 'null'
           format: uri
-          nullable: true
         results:
           type: array
           items:
@@ -1673,9 +1842,10 @@ components:
           - $ref: '#/components/schemas/ZasobSkrot'
           readOnly: true
         egzemplarz_sprzetu:
-          type: object
+          type:
+          - object
+          - 'null'
           additionalProperties: {}
-          nullable: true
           readOnly: true
         uzytkownik:
           allOf:
@@ -1705,8 +1875,9 @@ components:
           type: boolean
           readOnly: true
         wypozyczenie_id:
-          type: integer
-          nullable: true
+          type:
+          - integer
+          - 'null'
           readOnly: true
       required:
       - cel
@@ -1747,13 +1918,15 @@ components:
         count:
           type: integer
         next:
-          type: string
+          type:
+          - string
+          - 'null'
           format: uri
-          nullable: true
         previous:
-          type: string
+          type:
+          - string
+          - 'null'
           format: uri
-          nullable: true
         results:
           type: array
           items:
@@ -1830,8 +2003,9 @@ components:
           readOnly: true
           title: Adres e-mail
         rola:
-          type: string
-          nullable: true
+          type:
+          - string
+          - 'null'
           readOnly: true
         rola_etykieta:
           type: string
@@ -1861,13 +2035,15 @@ components:
         count:
           type: integer
         next:
-          type: string
+          type:
+          - string
+          - 'null'
           format: uri
-          nullable: true
         previous:
-          type: string
+          type:
+          - string
+          - 'null'
           format: uri
-          nullable: true
         results:
           type: array
           items:
@@ -1889,24 +2065,26 @@ components:
         zasob:
           $ref: '#/components/schemas/ZasobSkrot'
         egzemplarz_sprzetu:
-          type: object
+          type:
+          - object
+          - 'null'
           additionalProperties: {}
-          nullable: true
         uzytkownik:
           $ref: '#/components/schemas/UzytkownikSkrot'
         wydal:
           $ref: '#/components/schemas/UzytkownikSkrot'
         przyjal:
-          allOf:
+          oneOf:
           - $ref: '#/components/schemas/UzytkownikSkrot'
-          nullable: true
+          - type: 'null'
         data_wydania:
           type: string
           format: date-time
         data_zwrotu:
-          type: string
+          type:
+          - string
+          - 'null'
           format: date-time
-          nullable: true
         planowany_koniec_rezerwacji:
           type: string
           format: date-time
@@ -1978,13 +2156,15 @@ components:
           type: string
           readOnly: true
         dostepny_w_przedziale:
-          type: boolean
-          nullable: true
+          type:
+          - boolean
+          - 'null'
           readOnly: true
         szczegoly:
-          type: object
+          type:
+          - object
+          - 'null'
           additionalProperties: {}
-          nullable: true
           readOnly: true
       required:
       - aktywny
@@ -2051,13 +2231,15 @@ components:
           type: string
           readOnly: true
         dostepny_w_przedziale:
-          type: boolean
-          nullable: true
+          type:
+          - boolean
+          - 'null'
           readOnly: true
         szczegoly:
-          type: object
+          type:
+          - object
+          - 'null'
           additionalProperties: {}
-          nullable: true
           readOnly: true
         nadchodzace_zajete_przedzialy:
           type: array
@@ -2101,18 +2283,20 @@ components:
           type: string
           readOnly: true
         dostepny_w_przedziale:
-          type: boolean
-          nullable: true
+          type:
+          - boolean
+          - 'null'
           readOnly: true
         szczegoly:
-          type: object
+          type:
+          - object
+          - 'null'
           additionalProperties: {}
-          nullable: true
           readOnly: true
         ostrzezenie_przyszle_rezerwacje:
-          allOf:
+          oneOf:
           - $ref: '#/components/schemas/OstrzezeniePrzyszleRezerwacje'
-          nullable: true
+          - type: 'null'
       required:
       - aktywny
       - dostepny_w_przedziale
@@ -2150,13 +2334,15 @@ components:
         count:
           type: integer
         next:
-          type: string
+          type:
+          - string
+          - 'null'
           format: uri
-          nullable: true
         previous:
-          type: string
+          type:
+          - string
+          - 'null'
           format: uri
-          nullable: true
         results:
           type: array
           items:
@@ -2191,21 +2377,25 @@ components:
           - $ref: '#/components/schemas/UzytkownikSkrot'
           readOnly: true
         rezerwacja_id:
-          type: integer
-          nullable: true
+          type:
+          - integer
+          - 'null'
           readOnly: true
         zasob_id:
-          type: integer
-          nullable: true
+          type:
+          - integer
+          - 'null'
           title: Zasób
           readOnly: true
         zasob_nazwa:
-          type: string
-          nullable: true
+          type:
+          - string
+          - 'null'
           readOnly: true
         dotyczy_uzytkownika_id:
-          type: integer
-          nullable: true
+          type:
+          - integer
+          - 'null'
           title: Dotyczy użytkownika
           readOnly: true
       required:

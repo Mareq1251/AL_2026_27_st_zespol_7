@@ -14,7 +14,7 @@ from katalog.services import (
 )
 
 from .auth_serializers import BladOdpowiedzSerializer, UzytkownikSkrotSerializer
-from .fields import parsuj_bool_query, parsuj_date_iso_query
+from .fields import parsuj_bool_query, parsuj_date_iso_query, parsuj_id_query
 from .pagination import stronicowana_odpowiedz
 from .permissions import CzyAktywnyZalogowany, CzyObslugaLubAdministratorAPI
 from .serializers import (
@@ -156,6 +156,7 @@ class ObslugaRezerwacjeListaAPIView(APIView):
                 "ObslugaRezerwacjeStrona", RezerwacjaObslugiSerializer
             ),
             400: BladOdpowiedzSerializer,
+            401: BladOdpowiedzSerializer,
             403: BladOdpowiedzSerializer,
         },
     )
@@ -242,6 +243,8 @@ class HistoriaOperacjiListaAPIView(APIView):
                 "HistoriaOperacjiStrona", ZdarzenieHistoriiSerializer
             ),
             400: BladOdpowiedzSerializer,
+            401: BladOdpowiedzSerializer,
+            403: BladOdpowiedzSerializer,
         },
     )
     def get(self, request):
@@ -281,23 +284,21 @@ class HistoriaOperacjiListaAPIView(APIView):
                 )
             qs = qs.filter(rodzaj_operacji=rodzaj)
 
-        rezerwacja_id = (request.query_params.get("rezerwacja_id") or "").strip()
-        if rezerwacja_id:
-            if not rezerwacja_id.isdigit():
-                raise BladWalidacjiRezerwacji(
-                    "Niepoprawny identyfikator rezerwacji.",
-                    bledy_pol={"rezerwacja_id": "Podaj poprawną liczbę całkowitą."},
-                )
-            qs = qs.filter(rezerwacja_id=int(rezerwacja_id))
+        rezerwacja_id = parsuj_id_query(
+            request.query_params.get("rezerwacja_id"),
+            "rezerwacja_id",
+            "Niepoprawny identyfikator rezerwacji.",
+        )
+        if rezerwacja_id is not None:
+            qs = qs.filter(rezerwacja_id=rezerwacja_id)
 
-        zasob_id = (request.query_params.get("zasob_id") or "").strip()
-        if zasob_id:
-            if not zasob_id.isdigit():
-                raise BladWalidacjiRezerwacji(
-                    "Niepoprawny identyfikator zasobu.",
-                    bledy_pol={"zasob_id": "Podaj poprawną liczbę całkowitą."},
-                )
-            qs = qs.filter(zasob_id=int(zasob_id))
+        zasob_id = parsuj_id_query(
+            request.query_params.get("zasob_id"),
+            "zasob_id",
+            "Niepoprawny identyfikator zasobu.",
+        )
+        if zasob_id is not None:
+            qs = qs.filter(zasob_id=zasob_id)
 
         od = parsuj_date_iso_query(request.query_params.get("od"), "od")
         do = parsuj_date_iso_query(request.query_params.get("do"), "do")
@@ -345,6 +346,7 @@ class WydanieSprzetuAPIView(APIView):
         responses={
             201: WypozyczenieKontraktSerializer,
             400: BladOdpowiedzSerializer,
+            401: BladOdpowiedzSerializer,
             403: BladOdpowiedzSerializer,
             404: BladOdpowiedzSerializer,
             409: BladOdpowiedzSerializer,
@@ -405,6 +407,9 @@ class WypozyczeniaListaAPIView(APIView):
                 OpenApiTypes.STR,
                 description="otwarte | opoznione | zwrocone | wszystkie",
             ),
+            OpenApiParameter("zasob_id", OpenApiTypes.INT),
+            OpenApiParameter("rezerwacja_id", OpenApiTypes.INT),
+            OpenApiParameter("fraza", OpenApiTypes.STR),
             OpenApiParameter("page", OpenApiTypes.INT),
             OpenApiParameter("page_size", OpenApiTypes.INT),
         ],
@@ -414,6 +419,7 @@ class WypozyczeniaListaAPIView(APIView):
             ),
             400: BladOdpowiedzSerializer,
             401: BladOdpowiedzSerializer,
+            403: BladOdpowiedzSerializer,
             501: BladOdpowiedzSerializer,
         },
     )
@@ -426,7 +432,24 @@ class WypozyczeniaListaAPIView(APIView):
                     "stan": "Dozwolone wartości to: otwarte, opoznione, zwrocone, wszystkie."
                 },
             )
-        return pobierz_liste_wypozyczen(uzytkownik=request.user, stan=stan)
+        zasob_id = parsuj_id_query(
+            request.query_params.get("zasob_id"),
+            "zasob_id",
+            "Niepoprawny identyfikator zasobu.",
+        )
+        rezerwacja_id = parsuj_id_query(
+            request.query_params.get("rezerwacja_id"),
+            "rezerwacja_id",
+            "Niepoprawny identyfikator rezerwacji.",
+        )
+        fraza = (request.query_params.get("fraza") or "").strip()
+        return pobierz_liste_wypozyczen(
+            uzytkownik=request.user,
+            stan=stan,
+            zasob_id=zasob_id,
+            rezerwacja_id=rezerwacja_id,
+            fraza=fraza,
+        )
 
 
 class WypozyczenieSzczegolyAPIView(APIView):
@@ -475,6 +498,7 @@ class ZwrotSprzetuAPIView(APIView):
         responses={
             200: WypozyczenieKontraktSerializer,
             400: BladOdpowiedzSerializer,
+            401: BladOdpowiedzSerializer,
             403: BladOdpowiedzSerializer,
             404: BladOdpowiedzSerializer,
             409: BladOdpowiedzSerializer,
