@@ -16,7 +16,11 @@ INSTALLED_APPS = [
     "django.contrib.sessions",
     "django.contrib.messages",
     "django.contrib.staticfiles",
+    "rest_framework",
+    "rest_framework.authtoken",
+    "drf_spectacular",
     "katalog",
+    "api",
 ]
 
 MIDDLEWARE = [
@@ -91,3 +95,33 @@ LOGIN_REDIRECT_URL = "/zasoby/"
 LOGOUT_REDIRECT_URL = "/accounts/login/"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "api.authentication.AktywnyTokenAuthentication",
+        "rest_framework.authentication.SessionAuthentication",
+    ],
+    "DEFAULT_PERMISSION_CLASSES": [
+        "api.permissions.CzyAktywnyZalogowany",
+    ],
+    "DEFAULT_PAGINATION_CLASS": "api.pagination.UniBookPageNumberPagination",
+    "PAGE_SIZE": 20,
+    "EXCEPTION_HANDLER": "api.exceptions.unibook_exception_handler",
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+    "DEFAULT_RENDERER_CLASSES": [
+        "rest_framework.renderers.JSONRenderer",
+    ],
+    "DATETIME_FORMAT": "iso-8601",
+}
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "UniBook REST API",
+    "DESCRIPTION": (
+        "Wspólne REST API systemu rezerwacji sal i sprzętu UniBook. "
+        "Operacje biznesowe korzystają ze wspólnej warstwy katalog/services.py, "
+        "katalog/roles.py oraz katalog/historia.py."
+    ),
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+    "COMPONENT_SPLIT_REQUEST": True,
+}

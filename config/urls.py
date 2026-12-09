@@ -1,6 +1,6 @@
 from django.contrib import admin
 from django.contrib.auth.views import LoginView, LogoutView
-from django.urls import path
+from django.urls import include, path
 
 from katalog.views import (
     anuluj_rezerwacje_widok,
@@ -79,4 +79,5 @@ urlpatterns = [
         odrzuc_rezerwacje_widok,
         name="odrzuc_rezerwacje",
     ),
+    path("api/v1/", include("api.urls")),
 ]

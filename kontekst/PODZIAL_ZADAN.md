@@ -166,57 +166,65 @@ Materiały uzupełniające: [Opis modułu i wymagania](./02_MATEUSZ_PERKOWSKI_WY
 
 ## Mateusz Drewnowski — API, uwierzytelnianie i kontrola dostępu
 
-**Stan początkowy:** Do zrobienia.
+**Stan aktualny:** Do sprawdzenia (kontrakt `/api/v1/`, konfiguracja DRF i `drf-spectacular`, uwierzytelnianie tokenowe/sesyjne, katalog, rezerwacje, decyzje, lista obsługi, historia, OpenAPI oraz 15 testów API na PostgreSQL wykonane na gałęzi `feature/api`; operacje fizycznego wydania, zwrotu i listy wypożyczeń czekają na scalenie modułu Mateusza Perkowskiego i są zabezpieczone adapterem `501`).
 
 **Proponowana gałąź:** `feature/api`
 
-### Pliki startowe
+### Pliki startowe i utworzone w module
 
 - `requirements.txt`
 - `config/settings.py`
 - `config/urls.py`
-- `katalog/models.py`
-- `katalog/forms.py`
-- `katalog/views.py`
-- `katalog/admin.py`
-- migracje
-- wspólna logika przygotowana przez Paulę i Mateusza Perkowskiego
+- `api/apps.py`
+- `api/authentication.py`
+- `api/permissions.py`
+- `api/exceptions.py`
+- `api/pagination.py`
+- `api/fields.py`
+- `api/auth_serializers.py` oraz `api/auth_views.py`
+- `api/serializers.py` oraz `api/views.py`
+- `api/obsluga_views.py` oraz `api/wypozyczenia_adapter.py`
+- `api/urls.py`
+- `api/tests.py`
+- `kontekst/KONTRAKT_API.md`
+- `kontekst/openapi.yaml`
+- `kontekst/DOKUMENTACJA_API_MATEUSZ_D.md`
 
 ### Zadania
 
-- [ ] **MD-01 — Kontrakt API.** Uzgodnić adresy, metody, parametry, dane wejściowe, odpowiedzi i błędy przed integracją klientów. Prefiks `/api/v1/` jest propozycją do potwierdzenia. Kontrakt zapisać w repozytorium.
+- [x] **MD-01 — Kontrakt API.** Uzgodnić adresy, metody, parametry, dane wejściowe, odpowiedzi i błędy przed integracją klientów. Prefiks `/api/v1/` zatwierdzono i zapisano w `kontekst/KONTRAKT_API.md`.
 
-- [ ] **MD-02 — Uwierzytelnianie i role.** Wdrożyć mechanizm API korzystający z istniejących kont Django. Określić logowanie, wylogowanie lub unieważnianie poświadczeń oraz zachowanie nieaktywnego konta. Uzgodnić role studenta, pracownika, administratora i obsługi. Nie pozwalać na samodzielne podnoszenie uprawnień.
+- [x] **MD-02 — Uwierzytelnianie i role.** Wdrożono `TokenAuthentication` (`rest_framework.authtoken`) oraz `SessionAuthentication` na istniejącym `AUTH_USER_MODEL`, z unieważnianiem tokenu przy wylogowaniu, blokadą kont nieaktywnych (`403`) i rolami z `katalog/roles.py`. Zablokowano samodzielne podnoszenie uprawnień.
 
-- [ ] **MD-03 — Konfiguracja Django REST Framework.** Dodać potrzebne zależności i konfigurację, jeżeli nie zostały jeszcze przygotowane. Zachować działający web i adresy. Nie tworzyć osobnego backendu ani drugiej bazy.
+- [x] **MD-03 — Konfiguracja Django REST Framework.** Dodano `djangorestframework` i `drf-spectacular`, skonfigurowano `/api/v1/` przy pełnym zachowaniu działającego webu i jednej bazy PostgreSQL.
 
-- [ ] **MD-04 — Katalog i rezerwacje.** Udostępnić zasoby, filtry, dostępność, tworzenie rezerwacji, własne listy i szczegóły, edycję i anulowanie. Korzystać ze wspólnej logiki webu. Właściciela ustala serwer. Chronić listy i szczegóły przed dostępem do cudzych danych. Uzgodnić paginację, sortowanie i daty ISO 8601 ze strefą czasową.
+- [x] **MD-04 — Katalog i rezerwacje.** Udostępniono zasoby, filtry, sprawdzanie dostępności, zarządzanie zasobami dla administratora (`POST`/`PATCH`), tworzenie rezerwacji, filtrowane listy, szczegóły, edycję i anulowanie przez wspólną logikę w `katalog/services.py`. Wdrożono paginację, sortowanie i strefowe daty ISO 8601.
 
-- [ ] **MD-05 — Decyzje administratora.** Udostępnić zatwierdzanie i odrzucanie rezerwacji z uzasadnieniem. Wykorzystać logikę przygotowaną z Paulą. Sprawdzać aktualny stan i uprawnienia po stronie serwera. Nie pozwalać na dowolną zmianę statusu przez ogólny zapis modelu.
+- [x] **MD-05 — Decyzje administratora.** Udostępniono kolejkę decyzji `/api/v1/decyzje/` oraz operacje zatwierdzania i odrzucania z uzasadnieniem przez `katalog/services.py`, z zablokowaniem zmiany statusu przez ogólny `PATCH`.
 
-- [ ] **MD-06 — Wydania, zwroty i historia.** Udostępnić zatwierdzone rezerwacje sprzętu, otwarte wypożyczenia, operacje wydania i zwrotu oraz historię. Korzystać z funkcji Mateusza Perkowskiego. Kontrolować widoczność danych zależnie od roli.
+- [ ] **MD-06 — Wydania, zwroty i historia.** Częściowo wykonane: działają endpointy `GET /api/v1/obsluga/rezerwacje/` i `GET /api/v1/historia/` z kontrolą widoczności według roli. Endpointy `/wydaj/`, `/wypozyczenia/` i `/zwrot/` mają gotową kontrolę uprawnień, walidację, kontrakt OpenAPI i adapter `api/wypozyczenia_adapter.py` zwracający `501` do czasu scalenia modułu Mateusza Perkowskiego.
 
-- [ ] **MD-07 — Błędy i współbieżność.** Uzgodnić format błędów obejmujący kod, komunikat i błędy pól. Rozróżniać brak logowania, brak uprawnień, brak obiektu, walidację i konflikt stanu. Obsłużyć kolizje oraz wyczerpanie ponowień zakleszczenia przez wspólną logikę. Nie ujawniać tracebacków, zapytań SQL i sekretów klientowi.
+- [x] **MD-07 — Błędy i współbieżność.** Wdrożono jednolity format błędów `{kod, komunikat, bledy_pol}`, mapowanie wyjątków domenowych (`400`, `401`, `403`, `404`, `409`, `501`, `503`) i ukrywanie tracebacków, SQL oraz sekretów przy `500`.
 
-- [ ] **MD-08 — OpenAPI i przykłady.** Przygotować specyfikację zgodną z rzeczywistymi endpointami. Opisać uwierzytelnianie, role, pola, daty, filtry, paginację i błędy. Przekazać Mikołajowi przykłady poprawnych i błędnych odpowiedzi przed zakończeniem całego modułu.
+- [x] **MD-08 — OpenAPI i przykłady.** Wygenerowano i zwalidowano specyfikację `kontekst/openapi.yaml` (0 błędów, 0 ostrzeżeń) spójną z rzeczywistymi endpointami oraz udostępniono `/api/v1/schema/` i `/api/v1/docs/`. Operacje oczekujące na moduł wypożyczeń oznaczono jawnie jako `501`.
 
-- [ ] **MD-09 — Testy.** Sprawdzić brak logowania, konto nieaktywne, próbę podniesienia roli, cudze identyfikatory, niedozwolone decyzje i wydania, błędne daty, kolizje, edycję, ponowienie operacji oraz zgodność odpowiedzi z kontraktem. Sprawdzić również działanie dotychczasowego webu.
+- [x] **MD-09 — Testy.** Wykonano 15 testów automatycznych API (`api/tests.py`, w tym test współbieżności `TransactionTestCase` na PostgreSQL) oraz potwierdzono brak regresji wszystkich 33 testów webowych (`katalog/tests.py`) — łącznie 48 testów OK.
 
-- [ ] **MD-10 — Dokumentacja i przekazanie modułu.** Przekazać endpointy, testy, specyfikację, przykłady wywołań oraz instrukcję przygotowania kont i ról. Podać konfigurację adresu serwera bez ujawniania prawdziwych tokenów i haseł.
+- [x] **MD-10 — Dokumentacja i przekazanie modułu.** Przygotowano `kontekst/DOKUMENTACJA_API_MATEUSZ_D.md`, `kontekst/KONTRAKT_API.md` oraz `kontekst/openapi.yaml` wraz z instrukcją kont, ról i przykładami wywołań bez ujawniania haseł i tokenów.
 
 ### Kryteria odbioru
 
 - API korzysta z istniejących kont i wspólnych reguł biznesowych.
 - Uprawnienia są sprawdzane po stronie backendu.
 - Klient nie może wskazać innego właściciela ani nadać sobie roli.
-- Dostępne są operacje potrzebne webowi i desktopowi.
+- Dostępne są operacje potrzebne webowi i desktopowi (operacje wymagające modelu `Wypozyczenie` gotowe do podpięcia w `api/wypozyczenia_adapter.py` po scaleniu modułu Mateusza Perkowskiego).
 - Odpowiedzi i błędy odpowiadają dokumentacji.
-- Pełny przebieg działa z rzeczywistymi klientami.
+- Pełny przebieg web + API zweryfikowano testami; pełny przebieg wydania i zwrotu z desktopem wymaga scalenia gałęzi Mateusza Perkowskiego i Mikołaja.
 - Istnieją testy i specyfikacja API.
 
-**Współpraca:** kontrakt uzgodnić z Mikołajem na początku prac. Role i sesje webu ustalić z Paulą, a operacje wypożyczeń i historii z Mateuszem Perkowskim.
+**Współpraca:** kontrakt zapisano w `kontekst/KONTRAKT_API.md` i `kontekst/openapi.yaml` do bezpośredniego wykorzystania przez klienta PyQt Mikołaja oraz do podpięcia funkcji wypożyczeń Mateusza Perkowskiego w `api/wypozyczenia_adapter.py`.
 
-Materiały uzupełniające: [Opis modułu i wymagania](./03_MATEUSZ_DREWNOWSKI_API.txt).
+Materiały uzupełniające: [Opis modułu i wymagania](./03_MATEUSZ_DREWNOWSKI_API.txt), [Kontrakt REST API](./KONTRAKT_API.md), [Specyfikacja OpenAPI](./openapi.yaml), [Dokumentacja przekazanego modułu](./DOKUMENTACJA_API_MATEUSZ_D.md).
 
 ## Mikołaj Malinowski — aplikacja desktopowa PyQt
 

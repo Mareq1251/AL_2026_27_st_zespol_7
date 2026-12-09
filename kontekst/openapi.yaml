@@ -1,0 +1,2242 @@
+openapi: 3.0.3
+info:
+  title: UniBook REST API
+  version: 1.0.0
+  description: Wspólne REST API systemu rezerwacji sal i sprzętu UniBook. Operacje
+    biznesowe korzystają ze wspólnej warstwy katalog/services.py, katalog/roles.py
+    oraz katalog/historia.py.
+paths:
+  /api/v1/auth/login/:
+    post:
+      operationId: auth_login_create
+      description: Logowanie kontem Django i wydanie tokenu DRF (MD-02, F01).
+      summary: Logowanie i uzyskanie tokenu API
+      tags:
+      - Uwierzytelnianie
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LogowanieAPIRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LogowanieAPIRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LogowanieAPIRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogowanieOdpowiedz'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+  /api/v1/auth/logout/:
+    post:
+      operationId: auth_logout_create
+      description: Unieważnia token DRF po stronie serwera oraz wylogowuje sesję webową
+        (MD-02, F01).
+      summary: Wylogowanie i unieważnienie tokenu
+      tags:
+      - Uwierzytelnianie
+      security:
+      - TokenAuth: []
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+  /api/v1/auth/me/:
+    get:
+      operationId: auth_me_retrieve
+      description: Zwraca profil i rolę aktualnie zalogowanego użytkownika (MD-02).
+      summary: Profil i rola zalogowanego użytkownika
+      tags:
+      - Uwierzytelnianie
+      security:
+      - TokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfilUzytkownika'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+  /api/v1/auth/rejestracja/:
+    post:
+      operationId: auth_rejestracja_create
+      description: Publiczna rejestracja konta w API z domyślną rolą Student (MD-02,
+        F01).
+      summary: Rejestracja nowego konta (rola Student)
+      tags:
+      - Uwierzytelnianie
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RejestracjaAPIRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RejestracjaAPIRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RejestracjaAPIRequest'
+        required: true
+      security:
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfilUzytkownika'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+  /api/v1/decyzje/:
+    get:
+      operationId: decyzje_retrieve
+      description: Kolejka rezerwacji do rozpatrzenia przez administratora (MD-05,
+        F09).
+      summary: Lista rezerwacji do decyzji (domyślnie OCZEKUJACA)
+      parameters:
+      - in: query
+        name: ordering
+        schema:
+          type: string
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: status
+        schema:
+          type: string
+        description: OCZEKUJACA (domyślnie), ZATWIERDZONA, ODRZUCONA, ANULOWANA lub
+          wszystkie
+      - in: query
+        name: tylko_nieaktywne_zasoby
+        schema:
+          type: boolean
+      - in: query
+        name: zasob_id
+        schema:
+          type: integer
+      tags:
+      - Decyzje administratora
+      security:
+      - TokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DecyzjeListaStrona'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+  /api/v1/historia/:
+    get:
+      operationId: historia_retrieve
+      description: |-
+        Historia operacji filtrowana ściśle według roli zalogowanego użytkownika (MD-06, F11, F14):
+        - administrator: wszystkie zdarzenia,
+        - obsługa: zdarzenia powiązane ze sprzętem oraz wydaniami/zwrotami,
+        - student / pracownik: wyłącznie zdarzenia własnych rezerwacji i własnego konta.
+      summary: Lista zdarzeń historii filtrowana według roli
+      parameters:
+      - in: query
+        name: do
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: od
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: ordering
+        schema:
+          type: string
+        description: -czas (domyślnie) lub czas
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: rezerwacja_id
+        schema:
+          type: integer
+      - in: query
+        name: rodzaj_operacji
+        schema:
+          type: string
+      - in: query
+        name: zasob_id
+        schema:
+          type: integer
+      tags:
+      - Historia operacji
+      security:
+      - TokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HistoriaOperacjiStrona'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+  /api/v1/obsluga/rezerwacje/:
+    get:
+      operationId: obsluga_rezerwacje_retrieve
+      description: |-
+        Lista zatwierdzonych rezerwacji sprzętu do wydania dla obsługi i administratora (MD-06, F12).
+        Rezerwacje sal są wykluczone po stronie serwera.
+      summary: Zatwierdzone rezerwacje sprzętu do wydania (obsługa / administrator)
+      parameters:
+      - in: query
+        name: do
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: fraza
+        schema:
+          type: string
+      - in: query
+        name: od
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: ordering
+        schema:
+          type: string
+        description: poczatek (domyślnie), -poczatek, koniec, -koniec
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: tylko_niewydane
+        schema:
+          type: boolean
+      tags:
+      - Obsługa i wypożyczenia
+      security:
+      - TokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ObslugaRezerwacjeStrona'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+  /api/v1/rezerwacje/:
+    get:
+      operationId: rezerwacje_list
+      description: Lista rezerwacji filtrowana według uprawnień oraz tworzenie nowej
+        rezerwacji (MD-04).
+      summary: Lista rezerwacji (własnych lub wszystkich dla administratora)
+      parameters:
+      - in: query
+        name: do
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: od
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: ordering
+        schema:
+          type: string
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: status
+        schema:
+          type: string
+      - in: query
+        name: tylko_moje
+        schema:
+          type: boolean
+      - in: query
+        name: uzytkownik_id
+        schema:
+          type: integer
+        description: Tylko administrator
+      - in: query
+        name: zasob_id
+        schema:
+          type: integer
+      tags:
+      - Rezerwacje
+      security:
+      - TokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RezerwacjeListaStrona'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+    post:
+      operationId: rezerwacje_create
+      description: Lista rezerwacji filtrowana według uprawnień oraz tworzenie nowej
+        rezerwacji (MD-04).
+      summary: Utworzenie nowej rezerwacji (status OCZEKUJACA)
+      tags:
+      - Rezerwacje
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RezerwacjaUtworzRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/RezerwacjaUtworzRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/RezerwacjaUtworzRequest'
+        required: true
+      security:
+      - TokenAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rezerwacja'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+  /api/v1/rezerwacje/{rezerwacja_id}/:
+    get:
+      operationId: rezerwacje_retrieve
+      description: Szczegóły rezerwacji (GET) oraz edycja własnej przyszłej rezerwacji
+        (PATCH).
+      summary: Szczegóły rezerwacji
+      parameters:
+      - in: path
+        name: rezerwacja_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Rezerwacje
+      security:
+      - TokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rezerwacja'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+    patch:
+      operationId: rezerwacje_partial_update
+      description: Szczegóły rezerwacji (GET) oraz edycja własnej przyszłej rezerwacji
+        (PATCH).
+      summary: Edycja własnej przyszłej rezerwacji
+      parameters:
+      - in: path
+        name: rezerwacja_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Rezerwacje
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedRezerwacjaEdycjaRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedRezerwacjaEdycjaRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedRezerwacjaEdycjaRequest'
+      security:
+      - TokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RezerwacjaEdycjaOdpowiedz'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+  /api/v1/rezerwacje/{rezerwacja_id}/anuluj/:
+    post:
+      operationId: rezerwacje_anuluj_create
+      description: Anulowanie własnej przyszłej rezerwacji (MD-04, F08).
+      summary: Anulowanie własnej rezerwacji
+      parameters:
+      - in: path
+        name: rezerwacja_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Rezerwacje
+      security:
+      - TokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rezerwacja'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+  /api/v1/rezerwacje/{rezerwacja_id}/historia/:
+    get:
+      operationId: rezerwacje_historia_retrieve
+      description: Historia zdarzeń pojedynczej rezerwacji z weryfikacją uprawnień
+        (MD-04, F11).
+      summary: Historia zdarzeń wybranej rezerwacji
+      parameters:
+      - in: path
+        name: rezerwacja_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Rezerwacje
+      security:
+      - TokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RezerwacjaHistoriaStrona'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+  /api/v1/rezerwacje/{rezerwacja_id}/odrzuc/:
+    post:
+      operationId: rezerwacje_odrzuc_create
+      description: Odrzucenie oczekującej rezerwacji z obowiązkowym uzasadnieniem
+        (MD-05, F09, F10).
+      summary: Odrzucenie oczekującej rezerwacji z uzasadnieniem
+      parameters:
+      - in: path
+        name: rezerwacja_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Decyzje administratora
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OdrzucenieDecyzjaRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/OdrzucenieDecyzjaRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/OdrzucenieDecyzjaRequest'
+        required: true
+      security:
+      - TokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rezerwacja'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+  /api/v1/rezerwacje/{rezerwacja_id}/wydaj/:
+    post:
+      operationId: rezerwacje_wydaj_create
+      description: Kontrakt operacji wydania sprzętu dla roli Obsługa lub Administrator.
+        Weryfikuje uprawnienia, typ zasobu (SPRZET) i status ZATWIERDZONA, a następnie
+        wywołuje adapter modułu wypożyczeń (Mateusz Perkowski). Do czasu scalenia
+        modułu wypożyczeń zwraca 501 MODUL_WYPOZYCZEN_NIEDOSTEPNY.
+      summary: Wydanie sprzętu (adapter — 501 przed scaleniem modułu wypożyczeń)
+      parameters:
+      - in: path
+        name: rezerwacja_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Obsługa i wypożyczenia
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WydanieZapisRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/WydanieZapisRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/WydanieZapisRequest'
+      security:
+      - TokenAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WypozyczenieKontrakt'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '501':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+  /api/v1/rezerwacje/{rezerwacja_id}/zatwierdz/:
+    post:
+      operationId: rezerwacje_zatwierdz_create
+      description: Zatwierdzenie oczekującej rezerwacji przez administratora (MD-05,
+        F09).
+      summary: Zatwierdzenie oczekującej rezerwacji
+      parameters:
+      - in: path
+        name: rezerwacja_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Decyzje administratora
+      security:
+      - TokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Rezerwacja'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '503':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+  /api/v1/wypozyczenia/:
+    get:
+      operationId: wypozyczenia_list
+      description: Kontrakt odczytu otwartych, opóźnionych i zakończonych wypożyczeń.
+        Do czasu scalenia modułu wypożyczeń (Mateusz Perkowski) zwraca 501 MODUL_WYPOZYCZEN_NIEDOSTEPNY.
+      summary: Lista wypożyczeń (adapter — 501 przed scaleniem modułu wypożyczeń)
+      parameters:
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: stan
+        schema:
+          type: string
+        description: otwarte | opoznione | zwrocone | wszystkie
+      tags:
+      - Obsługa i wypożyczenia
+      security:
+      - TokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WypozyczeniaListaStrona'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '501':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+  /api/v1/wypozyczenia/{wypozyczenie_id}/:
+    get:
+      operationId: wypozyczenia_retrieve
+      description: |-
+        Szczegóły pojedynczego wypożyczenia (MD-06, F14).
+        UWAGA: przed scaleniem modułu wypożyczeń zwraca HTTP 501.
+      summary: Szczegóły wypożyczenia (adapter — 501 przed scaleniem modułu wypożyczeń)
+      parameters:
+      - in: path
+        name: wypozyczenie_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Obsługa i wypożyczenia
+      security:
+      - TokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WypozyczenieKontrakt'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '501':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+  /api/v1/wypozyczenia/{wypozyczenie_id}/zwrot/:
+    post:
+      operationId: wypozyczenia_zwrot_create
+      description: Kontrakt rejestracji zwrotu wypożyczonego sprzętu. Weryfikuje rolę
+        Obsługa lub Administrator oraz dane wejściowe; do czasu scalenia modułu wypożyczeń
+        (Mateusz Perkowski) zwraca 501 MODUL_WYPOZYCZEN_NIEDOSTEPNY.
+      summary: Zwrot sprzętu (adapter — 501 przed scaleniem modułu wypożyczeń)
+      parameters:
+      - in: path
+        name: wypozyczenie_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Obsługa i wypożyczenia
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ZwrotZapisRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ZwrotZapisRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ZwrotZapisRequest'
+      security:
+      - TokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WypozyczenieKontrakt'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '409':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '501':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+  /api/v1/zasoby/:
+    get:
+      operationId: zasoby_list
+      description: Katalog zasobów z filtrami, sprawdzaniem dostępności oraz dodawaniem
+        zasobu przez administratora.
+      summary: Lista zasobów z filtrami i orientacyjną dostępnością
+      parameters:
+      - in: query
+        name: dostepny_do
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: dostepny_od
+        schema:
+          type: string
+          format: date-time
+      - in: query
+        name: fraza
+        schema:
+          type: string
+      - in: query
+        name: lokalizacja
+        schema:
+          type: string
+      - in: query
+        name: ordering
+        schema:
+          type: string
+        description: nazwa, -nazwa, lokalizacja, -lokalizacja, typ, -typ
+      - in: query
+        name: page
+        schema:
+          type: integer
+      - in: query
+        name: page_size
+        schema:
+          type: integer
+      - in: query
+        name: stan_aktywnosci
+        schema:
+          type: string
+        description: aktywne | nieaktywne | wszystkie (wyłącznie administrator)
+      - in: query
+        name: tylko_wolne
+        schema:
+          type: boolean
+      - in: query
+        name: typ
+        schema:
+          type: string
+        description: SALA lub SPRZET
+      tags:
+      - Katalog zasobów
+      security:
+      - TokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ZasobyListaStrona'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '401':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+    post:
+      operationId: zasoby_create
+      description: Katalog zasobów z filtrami, sprawdzaniem dostępności oraz dodawaniem
+        zasobu przez administratora.
+      summary: Dodanie nowego zasobu (administrator)
+      tags:
+      - Katalog zasobów
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ZasobZapisRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ZasobZapisRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ZasobZapisRequest'
+        required: true
+      security:
+      - TokenAuth: []
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ZasobLista'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+  /api/v1/zasoby/{zasob_id}/:
+    get:
+      operationId: zasoby_retrieve
+      description: Szczegóły zasobu (GET) oraz edycja / dezaktywacja zasobu przez
+        administratora (PATCH).
+      summary: Szczegóły zasobu i nadchodzące zajęte przedziały
+      parameters:
+      - in: path
+        name: zasob_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Katalog zasobów
+      security:
+      - TokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ZasobSzczegoly'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+    patch:
+      operationId: zasoby_partial_update
+      description: Szczegóły zasobu (GET) oraz edycja / dezaktywacja zasobu przez
+        administratora (PATCH).
+      summary: Edycja lub dezaktywacja zasobu (administrator)
+      parameters:
+      - in: path
+        name: zasob_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Katalog zasobów
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedZasobZapisRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedZasobZapisRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedZasobZapisRequest'
+      security:
+      - TokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ZasobZapisOdpowiedz'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '403':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+  /api/v1/zasoby/{zasob_id}/dostepnosc/:
+    get:
+      operationId: zasoby_dostepnosc_retrieve
+      description: Orientacyjne sprawdzenie dostępności wybranego zasobu w przedziale
+        [od, do) (F05).
+      summary: Sprawdzenie dostępności zasobu w przedziale czasu
+      parameters:
+      - in: query
+        name: do
+        schema:
+          type: string
+          format: date-time
+        required: true
+      - in: query
+        name: od
+        schema:
+          type: string
+          format: date-time
+        required: true
+      - in: path
+        name: zasob_id
+        schema:
+          type: integer
+        required: true
+      tags:
+      - Katalog zasobów
+      security:
+      - TokenAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DostepnoscOdpowiedz'
+          description: ''
+        '400':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+        '404':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BladOdpowiedz'
+          description: ''
+components:
+  schemas:
+    BladOdpowiedz:
+      type: object
+      description: Schemat dokumentacyjny jednolitego formatu błędów API (MD-07).
+      properties:
+        kod:
+          type: string
+        komunikat:
+          type: string
+        bledy_pol:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+      required:
+      - kod
+      - komunikat
+    DecyzjeListaStrona:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          format: uri
+          nullable: true
+        previous:
+          type: string
+          format: uri
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Rezerwacja'
+      required:
+      - count
+      - next
+      - previous
+      - results
+    DostepnoscOdpowiedz:
+      type: object
+      properties:
+        zasob_id:
+          type: integer
+        zasob_nazwa:
+          type: string
+        zasob_aktywny:
+          type: boolean
+        od:
+          type: string
+          format: date-time
+        do:
+          type: string
+          format: date-time
+        dostepny:
+          type: boolean
+        charakter_orientacyjny:
+          type: boolean
+        komunikat:
+          type: string
+        kolidujace_przedzialy:
+          type: array
+          items:
+            $ref: '#/components/schemas/ZajetyPrzedzial'
+      required:
+      - charakter_orientacyjny
+      - do
+      - dostepny
+      - kolidujace_przedzialy
+      - komunikat
+      - od
+      - zasob_aktywny
+      - zasob_id
+      - zasob_nazwa
+    HistoriaOperacjiStrona:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          format: uri
+          nullable: true
+        previous:
+          type: string
+          format: uri
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ZdarzenieHistorii'
+      required:
+      - count
+      - next
+      - previous
+      - results
+    LogowanieAPIRequest:
+      type: object
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 150
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+      required:
+      - password
+      - username
+    LogowanieOdpowiedz:
+      type: object
+      properties:
+        token:
+          type: string
+        uzytkownik:
+          $ref: '#/components/schemas/ProfilUzytkownika'
+      required:
+      - token
+      - uzytkownik
+    ObslugaRezerwacjeStrona:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          format: uri
+          nullable: true
+        previous:
+          type: string
+          format: uri
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/RezerwacjaObslugi'
+      required:
+      - count
+      - next
+      - previous
+      - results
+    OdrzucenieDecyzjaRequest:
+      type: object
+      properties:
+        uzasadnienie:
+          type: string
+          maxLength: 1000
+      required:
+      - uzasadnienie
+    OstrzezeniePrzyszleRezerwacje:
+      type: object
+      properties:
+        liczba:
+          type: integer
+        komunikat:
+          type: string
+      required:
+      - komunikat
+      - liczba
+    PatchedRezerwacjaEdycjaRequest:
+      type: object
+      properties:
+        zasob_id:
+          type: integer
+          minimum: 1
+        poczatek:
+          type: string
+          format: date-time
+        koniec:
+          type: string
+          format: date-time
+        cel:
+          type: string
+          minLength: 1
+          maxLength: 1000
+    PatchedZasobZapisRequest:
+      type: object
+      properties:
+        nazwa:
+          type: string
+          minLength: 1
+          maxLength: 150
+        typ:
+          $ref: '#/components/schemas/TypEnum'
+        lokalizacja:
+          type: string
+          minLength: 1
+          maxLength: 200
+        opis:
+          type: string
+        aktywny:
+          type: boolean
+    ProfilUzytkownika:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        username:
+          type: string
+          readOnly: true
+          title: Nazwa użytkownika
+          description: Wymagana. 150 lub mniej znaków. Jedynie litery, cyfry i @/./+/-/_.
+        first_name:
+          type: string
+          readOnly: true
+          title: Imię
+        last_name:
+          type: string
+          readOnly: true
+          title: Nazwisko
+        email:
+          type: string
+          format: email
+          readOnly: true
+          title: Adres e-mail
+        rola:
+          type: string
+          nullable: true
+          readOnly: true
+        rola_etykieta:
+          type: string
+          readOnly: true
+        aktywny:
+          type: boolean
+          readOnly: true
+      required:
+      - aktywny
+      - email
+      - first_name
+      - id
+      - last_name
+      - rola
+      - rola_etykieta
+      - username
+    RejestracjaAPIRequest:
+      type: object
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 150
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 150
+        last_name:
+          type: string
+          minLength: 1
+          maxLength: 150
+        email:
+          type: string
+          format: email
+          minLength: 1
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+        password_confirm:
+          type: string
+          writeOnly: true
+          minLength: 1
+      required:
+      - email
+      - first_name
+      - last_name
+      - password
+      - password_confirm
+      - username
+    Rezerwacja:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        zasob:
+          allOf:
+          - $ref: '#/components/schemas/ZasobSkrot'
+          readOnly: true
+        uzytkownik:
+          allOf:
+          - $ref: '#/components/schemas/UzytkownikSkrot'
+          readOnly: true
+        poczatek:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Początek
+        koniec:
+          type: string
+          format: date-time
+          readOnly: true
+        cel:
+          type: string
+          readOnly: true
+          title: Cel wykorzystania
+        status:
+          allOf:
+          - $ref: '#/components/schemas/StatusEnum'
+          readOnly: true
+        status_etykieta:
+          type: string
+          readOnly: true
+        decydent:
+          allOf:
+          - $ref: '#/components/schemas/UzytkownikSkrot'
+          readOnly: true
+          nullable: true
+        data_decyzji:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        uzasadnienie_odrzucenia:
+          type: string
+          readOnly: true
+        utworzono:
+          type: string
+          format: date-time
+          readOnly: true
+        mozna_modyfikowac:
+          type: boolean
+          readOnly: true
+        sprzet_wydany:
+          type: boolean
+          readOnly: true
+      required:
+      - cel
+      - data_decyzji
+      - decydent
+      - id
+      - koniec
+      - mozna_modyfikowac
+      - poczatek
+      - sprzet_wydany
+      - status
+      - status_etykieta
+      - utworzono
+      - uzasadnienie_odrzucenia
+      - uzytkownik
+      - zasob
+    RezerwacjaEdycjaOdpowiedz:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        zasob:
+          allOf:
+          - $ref: '#/components/schemas/ZasobSkrot'
+          readOnly: true
+        uzytkownik:
+          allOf:
+          - $ref: '#/components/schemas/UzytkownikSkrot'
+          readOnly: true
+        poczatek:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Początek
+        koniec:
+          type: string
+          format: date-time
+          readOnly: true
+        cel:
+          type: string
+          readOnly: true
+          title: Cel wykorzystania
+        status:
+          allOf:
+          - $ref: '#/components/schemas/StatusEnum'
+          readOnly: true
+        status_etykieta:
+          type: string
+          readOnly: true
+        decydent:
+          allOf:
+          - $ref: '#/components/schemas/UzytkownikSkrot'
+          readOnly: true
+          nullable: true
+        data_decyzji:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        uzasadnienie_odrzucenia:
+          type: string
+          readOnly: true
+        utworzono:
+          type: string
+          format: date-time
+          readOnly: true
+        mozna_modyfikowac:
+          type: boolean
+          readOnly: true
+        sprzet_wydany:
+          type: boolean
+          readOnly: true
+        wymaga_ponownego_zatwierdzenia:
+          type: boolean
+          readOnly: true
+      required:
+      - cel
+      - data_decyzji
+      - decydent
+      - id
+      - koniec
+      - mozna_modyfikowac
+      - poczatek
+      - sprzet_wydany
+      - status
+      - status_etykieta
+      - utworzono
+      - uzasadnienie_odrzucenia
+      - uzytkownik
+      - wymaga_ponownego_zatwierdzenia
+      - zasob
+    RezerwacjaHistoriaStrona:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          format: uri
+          nullable: true
+        previous:
+          type: string
+          format: uri
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ZdarzenieHistorii'
+      required:
+      - count
+      - next
+      - previous
+      - results
+    RezerwacjaObslugi:
+      type: object
+      description: Widok zatwierdzonej rezerwacji sprzętu przygotowany pod ekran obsługi
+        desktopu.
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        zasob:
+          allOf:
+          - $ref: '#/components/schemas/ZasobSkrot'
+          readOnly: true
+        egzemplarz_sprzetu:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
+        uzytkownik:
+          allOf:
+          - $ref: '#/components/schemas/UzytkownikSkrot'
+          readOnly: true
+        poczatek:
+          type: string
+          format: date-time
+          readOnly: true
+          title: Początek
+        koniec:
+          type: string
+          format: date-time
+          readOnly: true
+        cel:
+          type: string
+          readOnly: true
+          title: Cel wykorzystania
+        status:
+          allOf:
+          - $ref: '#/components/schemas/StatusEnum'
+          readOnly: true
+        status_etykieta:
+          type: string
+          readOnly: true
+        sprzet_wydany:
+          type: boolean
+          readOnly: true
+        wypozyczenie_id:
+          type: integer
+          nullable: true
+          readOnly: true
+      required:
+      - cel
+      - egzemplarz_sprzetu
+      - id
+      - koniec
+      - poczatek
+      - sprzet_wydany
+      - status
+      - status_etykieta
+      - uzytkownik
+      - wypozyczenie_id
+      - zasob
+    RezerwacjaUtworzRequest:
+      type: object
+      properties:
+        zasob_id:
+          type: integer
+          minimum: 1
+        poczatek:
+          type: string
+          format: date-time
+        koniec:
+          type: string
+          format: date-time
+        cel:
+          type: string
+          minLength: 1
+          maxLength: 1000
+      required:
+      - cel
+      - koniec
+      - poczatek
+      - zasob_id
+    RezerwacjeListaStrona:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          format: uri
+          nullable: true
+        previous:
+          type: string
+          format: uri
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Rezerwacja'
+      required:
+      - count
+      - next
+      - previous
+      - results
+    RodzajOperacjiEnum:
+      enum:
+      - UTWORZENIE_REZERWACJI
+      - EDYCJA_REZERWACJI
+      - ANULOWANIE_REZERWACJI
+      - ZATWIERDZENIE_REZERWACJI
+      - ODRZUCENIE_REZERWACJI
+      - WYDANIE_SPRZETU
+      - ZWROT_SPRZETU
+      - ZMIANA_ZASOBU
+      - ZMIANA_KONTA
+      type: string
+      description: |-
+        * `UTWORZENIE_REZERWACJI` - Utworzenie rezerwacji
+        * `EDYCJA_REZERWACJI` - Edycja rezerwacji
+        * `ANULOWANIE_REZERWACJI` - Anulowanie rezerwacji
+        * `ZATWIERDZENIE_REZERWACJI` - Zatwierdzenie rezerwacji
+        * `ODRZUCENIE_REZERWACJI` - Odrzucenie rezerwacji
+        * `WYDANIE_SPRZETU` - Wydanie sprzętu
+        * `ZWROT_SPRZETU` - Zwrot sprzętu
+        * `ZMIANA_ZASOBU` - Zmiana zasobu
+        * `ZMIANA_KONTA` - Operacja na koncie
+    StatusEnum:
+      enum:
+      - OCZEKUJACA
+      - ZATWIERDZONA
+      - ODRZUCONA
+      - ANULOWANA
+      type: string
+      description: |-
+        * `OCZEKUJACA` - Oczekująca
+        * `ZATWIERDZONA` - Zatwierdzona
+        * `ODRZUCONA` - Odrzucona
+        * `ANULOWANA` - Anulowana
+    TypEnum:
+      enum:
+      - SALA
+      - SPRZET
+      type: string
+      description: |-
+        * `SALA` - Sala
+        * `SPRZET` - Sprzęt
+    UzytkownikSkrot:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        username:
+          type: string
+          readOnly: true
+          title: Nazwa użytkownika
+          description: Wymagana. 150 lub mniej znaków. Jedynie litery, cyfry i @/./+/-/_.
+        first_name:
+          type: string
+          readOnly: true
+          title: Imię
+        last_name:
+          type: string
+          readOnly: true
+          title: Nazwisko
+        email:
+          type: string
+          format: email
+          readOnly: true
+          title: Adres e-mail
+        rola:
+          type: string
+          nullable: true
+          readOnly: true
+        rola_etykieta:
+          type: string
+          readOnly: true
+      required:
+      - email
+      - first_name
+      - id
+      - last_name
+      - rola
+      - rola_etykieta
+      - username
+    WydanieZapisRequest:
+      type: object
+      properties:
+        uwagi_wydania:
+          type: string
+          default: ''
+          maxLength: 1000
+        numer_inwentarzowy:
+          type: string
+          default: ''
+          maxLength: 100
+    WypozyczeniaListaStrona:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          format: uri
+          nullable: true
+        previous:
+          type: string
+          format: uri
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/WypozyczenieKontrakt'
+      required:
+      - count
+      - next
+      - previous
+      - results
+    WypozyczenieKontrakt:
+      type: object
+      description: Docelowy schemat wypożyczenia w OpenAPI (aktywny po scaleniu modułu
+        Mateusza Perkowskiego).
+      properties:
+        id:
+          type: integer
+        rezerwacja_id:
+          type: integer
+        zasob:
+          $ref: '#/components/schemas/ZasobSkrot'
+        egzemplarz_sprzetu:
+          type: object
+          additionalProperties: {}
+          nullable: true
+        uzytkownik:
+          $ref: '#/components/schemas/UzytkownikSkrot'
+        wydal:
+          $ref: '#/components/schemas/UzytkownikSkrot'
+        przyjal:
+          allOf:
+          - $ref: '#/components/schemas/UzytkownikSkrot'
+          nullable: true
+        data_wydania:
+          type: string
+          format: date-time
+        data_zwrotu:
+          type: string
+          format: date-time
+          nullable: true
+        planowany_koniec_rezerwacji:
+          type: string
+          format: date-time
+        otwarte:
+          type: boolean
+        opoznione:
+          type: boolean
+        uwagi_wydania:
+          type: string
+        uwagi_zwrotu:
+          type: string
+      required:
+      - data_wydania
+      - data_zwrotu
+      - egzemplarz_sprzetu
+      - id
+      - opoznione
+      - otwarte
+      - planowany_koniec_rezerwacji
+      - przyjal
+      - rezerwacja_id
+      - uwagi_wydania
+      - uwagi_zwrotu
+      - uzytkownik
+      - wydal
+      - zasob
+    ZajetyPrzedzial:
+      type: object
+      properties:
+        poczatek:
+          type: string
+          format: date-time
+        koniec:
+          type: string
+          format: date-time
+        status:
+          type: string
+        rezerwacja_id:
+          type: integer
+        uzytkownik_username:
+          type: string
+      required:
+      - koniec
+      - poczatek
+      - status
+    ZasobLista:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        nazwa:
+          type: string
+          readOnly: true
+        typ:
+          allOf:
+          - $ref: '#/components/schemas/TypEnum'
+          readOnly: true
+        typ_etykieta:
+          type: string
+          readOnly: true
+        lokalizacja:
+          type: string
+          readOnly: true
+        aktywny:
+          type: boolean
+          readOnly: true
+        opis:
+          type: string
+          readOnly: true
+        dostepny_w_przedziale:
+          type: boolean
+          nullable: true
+          readOnly: true
+        szczegoly:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
+      required:
+      - aktywny
+      - dostepny_w_przedziale
+      - id
+      - lokalizacja
+      - nazwa
+      - opis
+      - szczegoly
+      - typ
+      - typ_etykieta
+    ZasobSkrot:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        nazwa:
+          type: string
+          readOnly: true
+        typ:
+          allOf:
+          - $ref: '#/components/schemas/TypEnum'
+          readOnly: true
+        typ_etykieta:
+          type: string
+          readOnly: true
+        lokalizacja:
+          type: string
+          readOnly: true
+        aktywny:
+          type: boolean
+          readOnly: true
+      required:
+      - aktywny
+      - id
+      - lokalizacja
+      - nazwa
+      - typ
+      - typ_etykieta
+    ZasobSzczegoly:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        nazwa:
+          type: string
+          readOnly: true
+        typ:
+          allOf:
+          - $ref: '#/components/schemas/TypEnum'
+          readOnly: true
+        typ_etykieta:
+          type: string
+          readOnly: true
+        lokalizacja:
+          type: string
+          readOnly: true
+        aktywny:
+          type: boolean
+          readOnly: true
+        opis:
+          type: string
+          readOnly: true
+        dostepny_w_przedziale:
+          type: boolean
+          nullable: true
+          readOnly: true
+        szczegoly:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
+        nadchodzace_zajete_przedzialy:
+          type: array
+          items:
+            $ref: '#/components/schemas/ZajetyPrzedzial'
+          readOnly: true
+      required:
+      - aktywny
+      - dostepny_w_przedziale
+      - id
+      - lokalizacja
+      - nadchodzace_zajete_przedzialy
+      - nazwa
+      - opis
+      - szczegoly
+      - typ
+      - typ_etykieta
+    ZasobZapisOdpowiedz:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        nazwa:
+          type: string
+          readOnly: true
+        typ:
+          allOf:
+          - $ref: '#/components/schemas/TypEnum'
+          readOnly: true
+        typ_etykieta:
+          type: string
+          readOnly: true
+        lokalizacja:
+          type: string
+          readOnly: true
+        aktywny:
+          type: boolean
+          readOnly: true
+        opis:
+          type: string
+          readOnly: true
+        dostepny_w_przedziale:
+          type: boolean
+          nullable: true
+          readOnly: true
+        szczegoly:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
+        ostrzezenie_przyszle_rezerwacje:
+          allOf:
+          - $ref: '#/components/schemas/OstrzezeniePrzyszleRezerwacje'
+          nullable: true
+      required:
+      - aktywny
+      - dostepny_w_przedziale
+      - id
+      - lokalizacja
+      - nazwa
+      - opis
+      - szczegoly
+      - typ
+      - typ_etykieta
+    ZasobZapisRequest:
+      type: object
+      properties:
+        nazwa:
+          type: string
+          minLength: 1
+          maxLength: 150
+        typ:
+          $ref: '#/components/schemas/TypEnum'
+        lokalizacja:
+          type: string
+          minLength: 1
+          maxLength: 200
+        opis:
+          type: string
+        aktywny:
+          type: boolean
+      required:
+      - lokalizacja
+      - nazwa
+      - typ
+    ZasobyListaStrona:
+      type: object
+      properties:
+        count:
+          type: integer
+        next:
+          type: string
+          format: uri
+          nullable: true
+        previous:
+          type: string
+          format: uri
+          nullable: true
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/ZasobLista'
+      required:
+      - count
+      - next
+      - previous
+      - results
+    ZdarzenieHistorii:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        rodzaj_operacji:
+          allOf:
+          - $ref: '#/components/schemas/RodzajOperacjiEnum'
+          readOnly: true
+        rodzaj_operacji_etykieta:
+          type: string
+          readOnly: true
+        czas:
+          type: string
+          format: date-time
+          readOnly: true
+        opis:
+          type: string
+          readOnly: true
+        wykonawca:
+          allOf:
+          - $ref: '#/components/schemas/UzytkownikSkrot'
+          readOnly: true
+        rezerwacja_id:
+          type: integer
+          nullable: true
+          readOnly: true
+        zasob_id:
+          type: integer
+          nullable: true
+          title: Zasób
+          readOnly: true
+        zasob_nazwa:
+          type: string
+          nullable: true
+          readOnly: true
+        dotyczy_uzytkownika_id:
+          type: integer
+          nullable: true
+          title: Dotyczy użytkownika
+          readOnly: true
+      required:
+      - czas
+      - dotyczy_uzytkownika_id
+      - id
+      - opis
+      - rezerwacja_id
+      - rodzaj_operacji
+      - rodzaj_operacji_etykieta
+      - wykonawca
+      - zasob_id
+      - zasob_nazwa
+    ZwrotZapisRequest:
+      type: object
+      properties:
+        uwagi_zwrotu:
+          type: string
+          default: ''
+          maxLength: 1000
+        stan_techniczny:
+          type: string
+          default: ''
+          maxLength: 100
+  securitySchemes:
+    TokenAuth:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: 'Token uwierzytelniający w formacie: Token <TOKEN_UZYTKOWNIKA>'
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: sessionid
